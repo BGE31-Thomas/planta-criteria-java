@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/observations-criteres")
+@RequestMapping("/api/observationsCritere/")
 @PreAuthorize("hasRole('USER')")
 public class ObservationCritereController {
 
@@ -41,11 +41,13 @@ public class ObservationCritereController {
         return observationCritereService.create(dto);
     }
 
-    @PutMapping("/{id}")
+    @GetMapping("/{idObsCritere}/{slug}/statut/{idStatut}")
     public ObservationCritereDto update(
-        @PathVariable Integer id,
-        @RequestBody ObservationCritereUpdateDto dto
+        @PathVariable Integer idObsCritere,
+        @PathVariable String slug,
+        @PathVariable Integer idStatut
     ) {
-        return observationCritereService.update(id, dto);
+
+        return observationCritereService.update(idObsCritere,slug,idStatut);
     }
 }

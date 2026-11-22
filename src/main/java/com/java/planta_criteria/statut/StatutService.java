@@ -52,4 +52,5 @@ public class StatutService {
 
         return statutMapper.toSearchDto(statut);
     }
+
 }

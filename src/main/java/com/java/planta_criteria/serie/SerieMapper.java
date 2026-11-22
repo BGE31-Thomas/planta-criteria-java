@@ -1,23 +1,20 @@
 package com.java.planta_criteria.serie;
 
-import java.util.List;
-
 import org.springframework.stereotype.Component;
 
 import com.java.planta_criteria.serie.dto.SerieDto;
 import com.java.planta_criteria.serie.dto.SerieSearchDto;
-import com.java.planta_criteria.user.UserMapper;
-import com.java.planta_criteria.observation.dto.ObservationDto;
+import com.java.planta_criteria.observation.ObservationMapper;
 
 
 
 @Component
 public class SerieMapper {
 
-    private UserMapper userMapper;
+    private ObservationMapper observationMapper;
 
-    public SerieMapper(UserMapper userMapper){
-        this.userMapper = userMapper;
+    public SerieMapper(ObservationMapper observationMapper) {
+        this.observationMapper = observationMapper;
     }
 
     public SerieSearchDto toSearchDto(Serie serie) {
@@ -25,19 +22,20 @@ public class SerieMapper {
             serie.getId(),
             serie.getIntitule(),
             serie.getLieu(),
-            serie.getDate(),
-            userMapper.toDto(serie.getUser())
+            serie.getDate()
         );
     }
 
-    public SerieDto toDto(Serie serie, List<ObservationDto> observations) {
+    public SerieDto toDto(Serie serie) {
         return new SerieDto(
             serie.getId(),
             serie.getIntitule(),
             serie.getLieu(),
             serie.getDate(),
-            userMapper.toDto(serie.getUser()),
-            observations
+            serie.getObservations()
+                .stream()
+                .map(observationMapper::toSearchDto)
+                .toList()
         );
     }
 }

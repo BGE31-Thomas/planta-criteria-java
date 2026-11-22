@@ -1,10 +1,10 @@
 package com.java.planta_criteria.serie;
 
-import com.java.planta_criteria.observation.ObservationMapper;
 import com.java.planta_criteria.observation.ObservationRepository;
 import com.java.planta_criteria.observation.ObservationService;
 import com.java.planta_criteria.observation.dto.ObservationDto;
 import com.java.planta_criteria.serie.dto.SerieCreateDto;
+import com.java.planta_criteria.serie.dto.SerieDto;
 import com.java.planta_criteria.serie.dto.SerieObservationCreateDto;
 import com.java.planta_criteria.serie.dto.SerieObservationDto;
 import com.java.planta_criteria.serie.dto.SerieSearchDto;
@@ -49,7 +49,7 @@ public class SerieService {
        
     }
 
-    public SerieSearchDto findById(Integer id, String slug) {
+    public SerieDto findById(Integer id, String slug) {
 
         Serie serie = serieRepository.findById(Objects.requireNonNull(
             id,
@@ -63,7 +63,7 @@ public class SerieService {
             throw new IllegalArgumentException("Le slug fourni ne correspond pas à l'intitulé de la série");
         }
 
-        return serieMapper.toSearchDto(serie);
+        return serieMapper.toDto(serie);
     }
 
     @Transactional
@@ -176,7 +176,7 @@ public class SerieService {
         ))
         .orElseThrow(() ->
             new SerieNotFoundException(serie_id)
-        );;
+        );
 
         if(SlugUtils.toSlug(serie.getIntitule()).equals(slug) == false) {
             throw new IllegalArgumentException("Le slug fourni ne correspond pas à l'intitulé de la série");

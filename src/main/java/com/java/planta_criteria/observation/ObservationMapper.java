@@ -13,23 +13,20 @@ public class ObservationMapper {
 
     private final ObservationCritereMapper observationCritereMapper;
     private final TaxrefMapper taxrefMapper;
-    private final SerieMapper serieMapper;
 
     public ObservationMapper(
         ObservationCritereMapper observationCritereMapper,
-        TaxrefMapper taxrefMapper,
-        SerieMapper serieMapper
+        TaxrefMapper taxrefMapper
     ) {
         this.observationCritereMapper = observationCritereMapper;
         this.taxrefMapper = taxrefMapper;
-        this.serieMapper = serieMapper;
     }
 
     public ObservationDto toSearchDto(Observation observation) {
 
         return new ObservationDto(
             observation.getId(),
-            serieMapper.toSearchDto(observation.getSerie()),
+
             observation.getPlante() != null
                 ? taxrefMapper.toSearchDto(observation.getPlante())
                 : null,

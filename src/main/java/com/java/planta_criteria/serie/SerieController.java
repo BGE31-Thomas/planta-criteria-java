@@ -2,6 +2,7 @@ package com.java.planta_criteria.serie;
 
 import com.java.planta_criteria.serie.dto.SerieSearchDto;
 import com.java.planta_criteria.serie.dto.SerieSummaryDto;
+import com.java.planta_criteria.serie.dto.SerieDto;
 import com.java.planta_criteria.serie.dto.SerieObservationCreateDto;
 import com.java.planta_criteria.serie.dto.SerieObservationDto;
 
@@ -23,7 +24,7 @@ public class SerieController {
 
     @GetMapping("/{id}/{slug}")
     @PreAuthorize("hasRole('USER')")
-    public SerieSearchDto findById(
+    public SerieDto findById(
         @PathVariable Integer id,
         @PathVariable String slug
     ) {

@@ -4,7 +4,8 @@ public record ObservationCritereUpdateDto(
     Integer id,
     Integer observation_id,
     Integer critere_id,
-    Integer statut_id
+    Integer statut_id,
+    String slug
 ){
 
 }

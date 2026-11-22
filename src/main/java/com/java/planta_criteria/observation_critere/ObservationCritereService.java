@@ -1,5 +1,6 @@
 package com.java.planta_criteria.observation_critere;
 
+import com.google.common.hash.Hashing;
 import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.critere.CritereNotFoundException;
 import com.java.planta_criteria.critere.CritereRepository;
@@ -19,6 +20,7 @@ import com.java.planta_criteria.statut.StatutRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 
@@ -106,43 +108,30 @@ public class ObservationCritereService {
         return mapper.toSearchDto(saved);
     }
 
+    @SuppressWarnings("null")
     @Transactional
-    public ObservationCritereDto update(Integer observation_critere_id, ObservationCritereUpdateDto dto) {
+    public ObservationCritereDto update(Integer idObsCritere, String slug, Integer idStatut) {
 
-        Critere critere = critereRepository.findById(Objects.requireNonNull(
-            dto.critere_id(),
-            "L'identifiant du critère ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new CritereNotFoundException(dto.critere_id())
-            );
-
+        if(slug.equals(Hashing.sha256().hashString(idObsCritere.toString(), StandardCharsets.UTF_8).toString())== false){
+            throw new IllegalArgumentException("Le slug fourni est incorrect");
+        }
         Statut statut = statutRepository.findById(Objects.requireNonNull(
-            dto.statut_id(),
+            idStatut,
             "L'identifiant du statut ne peut pas être null"
         ))
             .orElseThrow(() ->
-                new StatutNotFoundException(dto.statut_id()
+                new StatutNotFoundException(idStatut
             ));
 
-        Observation observation = observationRepository.findById(Objects.requireNonNull(
-            dto.observation_id(),
-            "L'identifiant de l'observation ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new ObservationNotFoundException(dto.observation_id())
-            );
-
         ObservationCritere observationCritere = repository.findById(Objects.requireNonNull(
-            observation_critere_id,
+            idObsCritere,
             "L'identifiant de l'observation du critère ne peut pas être null"
         ))
             .orElseThrow(() ->
-                new ObservationCritereNotFoundException(observation_critere_id)
+                new ObservationCritereNotFoundException(idObsCritere)
             );
-        observationCritere.setCritere(critere);
+
         observationCritere.setStatut(statut);
-        observationCritere.setObservation(observation);
       
         ObservationCritere saved =
             repository.save(observationCritere);
