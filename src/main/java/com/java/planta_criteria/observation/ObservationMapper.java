@@ -4,7 +4,6 @@ import org.springframework.stereotype.Component;
 
 import com.java.planta_criteria.observation.dto.ObservationDto;
 import com.java.planta_criteria.observation_critere.ObservationCritereMapper;
-import com.java.planta_criteria.serie.SerieMapper;
 import com.java.planta_criteria.taxref.TaxrefMapper;
 
 

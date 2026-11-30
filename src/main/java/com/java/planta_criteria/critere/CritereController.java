@@ -19,14 +19,6 @@ public class CritereController {
         this.critereService = critereService;
     }
 
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('USER')")
-    public CritereDto findById(
-        @PathVariable Integer id
-    ) {
-        return critereService.findById(id);
-    }
-
     @GetMapping("/plante/{planteId}/{slug}")
     @PreAuthorize("hasRole('USER')")
     public List<CritereDto> findByPlante(

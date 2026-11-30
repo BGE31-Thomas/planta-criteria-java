@@ -42,16 +42,6 @@ public class CritereService {
         this.sourceRepository = sourceRepository;
     }
 
-    public CritereDto findById(@NonNull Integer id) {
-
-        Critere critere = critereRepository.findById(Objects.requireNonNull(id, "L'identifiant du critère ne peut pas être null"))
-            .orElseThrow(() ->
-                new CritereNotFoundException(id)
-            );
-
-        return critereMapper.toSearchDto(critere);
-    }
-
     @Transactional(readOnly = true)
     public List<CritereDto> findByPlante(@NonNull Integer planteId, @NonNull String slug) {
 

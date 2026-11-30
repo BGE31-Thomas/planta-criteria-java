@@ -11,7 +11,6 @@ import com.java.planta_criteria.observation.ObservationRepository;
 
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereCreateDto;
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereDto;
-import com.java.planta_criteria.observation_critere.dto.ObservationCritereUpdateDto;
 
 import com.java.planta_criteria.statut.Statut;
 import com.java.planta_criteria.statut.StatutNotFoundException;
@@ -21,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+
 import java.util.Objects;
 
 @Service
@@ -48,27 +47,6 @@ public class ObservationCritereService {
         this.observationRepository = observationRepository;
     }
 
-    public List<ObservationCritereDto> findAll() {
-
-        return repository.findAll()
-            .stream()
-            .map(mapper::toSearchDto)
-            .toList();
-    }
-
-    public ObservationCritereDto findById(Integer id) {
-
-        ObservationCritere observationCritere =
-            repository.findById(Objects.requireNonNull(
-            id,
-            "L'identifiant du critère ne peut pas être null"
-        ))
-                .orElseThrow(() ->
-                    new ObservationCritereNotFoundException(id)
-                );
-
-        return mapper.toSearchDto(observationCritere);
-    }
 
     @Transactional
     public ObservationCritereDto create(ObservationCritereCreateDto dto) {

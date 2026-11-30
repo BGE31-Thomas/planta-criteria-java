@@ -3,7 +3,6 @@ package com.java.planta_criteria.observation;
 import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.critere.CritereRepository;
 import com.java.planta_criteria.observation.dto.ObservationDto;
-import com.java.planta_criteria.observation.dto.ObservationUpdateDto;
 import com.java.planta_criteria.observation_critere.ObservationCritere;
 import com.java.planta_criteria.observation_critere.ObservationCritereRepository;
 import com.java.planta_criteria.taxref.Taxref;
@@ -61,7 +60,7 @@ public class ObservationService {
         Integer serieId,
         Integer planteId
     ) {
-        System.out.println("Creating observation with serieId: " + serieId + " and planteId: " + planteId);
+
         Serie serie = serieRepository.findById(
             Objects.requireNonNull(serieId)
         ).orElseThrow(() ->
@@ -112,63 +111,5 @@ public class ObservationService {
         return observationMapper.toSearchDto(savedObservation);
     }
 
-
-    @Transactional(readOnly = true)
-    public List<ObservationDto> findAll() {
-
-        return observationRepository.findAll()
-            .stream()
-            .map(observationMapper::toSearchDto)
-            .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public ObservationDto findById(Integer id) {
-
-        Observation observation = observationRepository.findById(Objects.requireNonNull(
-            id,
-            "L'identifiant de l'observation ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new ObservationNotFoundException(id)
-            );
-
-        return observationMapper.toSearchDto(observation);
-    }
-
-    @Transactional
-    public ObservationDto update(Integer observation_id, ObservationUpdateDto dto) {
-
-        Taxref plante = taxrefRepository.findById(Objects.requireNonNull(
-            dto.plante_id(),
-            "L'identifiant de la plante ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new TaxrefNotFoundException(dto.plante_id())
-            );
-
-        Serie serie = serieRepository.findById(Objects.requireNonNull(
-            dto.serie_id(),
-            "L'identifiant de la série ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new SerieNotFoundException(dto.serie_id())
-            );
-
-        Observation observation = observationRepository.findById(Objects.requireNonNull(
-            observation_id,
-            "L'identifiant de l'observation ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new ObservationNotFoundException(observation_id)
-            );
-
-        observation.setPlante(plante);
-        observation.setSerie(serie);
-      
-        Observation saved =
-            observationRepository.save(observation);
-
-        return observationMapper.toSearchDto(saved);
-    }
+    
 }
