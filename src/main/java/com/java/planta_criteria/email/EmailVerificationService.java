@@ -41,10 +41,7 @@ public class EmailVerificationService {
 
         tokenRepository.save(verificationToken);
 
-        emailService.sendVerificationEmail(
-                user,
-                token
-        );
+        emailService.sendVerificationEmail(user.getEmail(), token);
     }
 
     public boolean verify(String token) {

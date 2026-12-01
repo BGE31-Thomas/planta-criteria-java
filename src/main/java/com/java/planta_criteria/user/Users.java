@@ -2,6 +2,7 @@ package com.java.planta_criteria.user;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -46,6 +47,11 @@ public class Users implements UserDetails{
 
     @Column(name = "reset_token")
     private String resetToken;
+
+    @Column(unique = true)
+    private String verificationToken;
+
+    private LocalDateTime verificationTokenExpiration;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "roles", columnDefinition = "json")
@@ -163,6 +169,22 @@ public class Users implements UserDetails{
     @Override
     public boolean isEnabled() {
         return isVerified;
+    }
+
+    public String getVerificationToken() {
+        return verificationToken;
+    }
+
+    public void setVerificationToken(String verificationToken) {
+        this.verificationToken = verificationToken;
+    }
+
+    public LocalDateTime getVerificationTokenExpiration() {
+        return verificationTokenExpiration;
+    }
+
+    public void setVerificationTokenExpiration(LocalDateTime verificationTokenExpiration) {
+        this.verificationTokenExpiration = verificationTokenExpiration;
     }
 
     
