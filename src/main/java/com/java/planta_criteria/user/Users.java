@@ -48,6 +48,9 @@ public class Users implements UserDetails{
     @Column(name = "reset_token")
     private String resetToken;
 
+    @Column(name = "reset_token_expiration")
+    private LocalDateTime resetTokenExpiration;
+
     @Column(unique = true)
     private String verificationToken;
 
@@ -179,6 +182,14 @@ public class Users implements UserDetails{
         this.verificationToken = verificationToken;
     }
 
+    public LocalDateTime getResetTokenExpiration() {
+        return resetTokenExpiration;
+    }
+
+    public void setResetTokenExpiration(LocalDateTime resetTokenExpiration) {
+        this.resetTokenExpiration = resetTokenExpiration;
+    }
+
     public LocalDateTime getVerificationTokenExpiration() {
         return verificationTokenExpiration;
     }
@@ -186,6 +197,7 @@ public class Users implements UserDetails{
     public void setVerificationTokenExpiration(LocalDateTime verificationTokenExpiration) {
         this.verificationTokenExpiration = verificationTokenExpiration;
     }
+
 
     
 }

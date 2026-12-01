@@ -1,7 +1,9 @@
 package com.java.planta_criteria.auth;
 
 import com.java.planta_criteria.auth.dto.AuthResponse;
+import com.java.planta_criteria.auth.dto.ForgotPasswordDto;
 import com.java.planta_criteria.auth.dto.LoginRequest;
+import com.java.planta_criteria.auth.dto.PasswordResetDto;
 import com.java.planta_criteria.auth.dto.RegisterDto;
 
 import jakarta.validation.Valid;
@@ -52,6 +54,33 @@ public class AuthController {
 
         return ResponseEntity.ok(
             Map.of("message", "Votre compte a été activé avec succès.")
+        );
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(
+        @Valid @RequestBody ForgotPasswordDto dto
+    ) {
+
+        authService.forgotPassword(dto.email());
+
+        return ResponseEntity.ok(
+            Map.of(
+                "message",
+                "Si cette adresse correspond à un compte, un email de réinitialisation a été envoyé."
+            )
+        );
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(
+        @Valid @RequestBody PasswordResetDto dto
+    ) {
+
+        authService.resetPassword(dto);
+
+        return ResponseEntity.ok(
+            Map.of("message", "Votre mot de passe a été modifié.")
         );
     }
 }

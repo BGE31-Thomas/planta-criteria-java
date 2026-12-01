@@ -11,4 +11,6 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
     boolean existsByUsername(String username);
 
     Optional<Users> findByVerificationToken(String token);
+
+    Optional<Users> findByResetToken(String resetToken);
 }
