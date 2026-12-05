@@ -6,6 +6,7 @@ import com.java.planta_criteria.auth.dto.PasswordResetDto;
 import com.java.planta_criteria.auth.dto.RegisterDto;
 import com.java.planta_criteria.email.EmailService;
 import com.java.planta_criteria.security.JwtService;
+import com.java.planta_criteria.security.UserRoles;
 import com.java.planta_criteria.user.Users;
 
 import jakarta.transaction.Transactional;
@@ -86,7 +87,8 @@ public class AuthService {
             token,
             user.getId(),
             user.getEmail(),
-            user.getUsername()
+            user.getUsername(),
+            user.getRoles()
         );
     }
 
@@ -108,7 +110,7 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
 
         user.setVerified(false);
-        user.setRoles(Set.of("ROLE_USER"));
+        user.setRoles(Set.of(UserRoles.USER));
 
         String token = generateVerificationToken();
 

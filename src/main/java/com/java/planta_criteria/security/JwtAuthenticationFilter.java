@@ -18,8 +18,7 @@ import com.java.planta_criteria.user.CustomUserDetailsService;
 import java.io.IOException;
 
 @Component
-public class JwtAuthenticationFilter
-    extends OncePerRequestFilter {
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
@@ -34,50 +33,36 @@ public class JwtAuthenticationFilter
 
     @Override
     protected void doFilterInternal(
-        @NonNull
-        HttpServletRequest request,
-        @NonNull
-        HttpServletResponse response,
-        @NonNull
-        FilterChain filterChain
+        @NonNull HttpServletRequest request,
+        @NonNull HttpServletResponse response,
+        @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String authorization =
-            request.getHeader("Authorization");
+        String authorization = request.getHeader("Authorization");
 
-        if (
-            authorization == null
-            || !authorization.startsWith("Bearer ")
-        ) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token =
-            authorization.substring(7);
+        String token = authorization.substring(7);
 
         try {
 
-            String email =
-                jwtService.extractUsername(token);
+            String email = jwtService.extractUsername(token);
 
             if (
-                email != null
-                && SecurityContextHolder
-                    .getContext()
-                    .getAuthentication() == null
+                email != null &&
+                SecurityContextHolder.getContext().getAuthentication() == null
             ) {
 
                 UserDetails userDetails =
-                    userDetailsService
-                        .loadUserByUsername(email);
+                    userDetailsService.loadUserByUsername(email);
 
-                if (
-                    jwtService.isTokenValid(
-                        token,
-                        userDetails
-                    )
-                ) {
+                boolean valid = jwtService.isTokenValid(token, userDetails);
+
+
+                if (valid) {
 
                     UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
@@ -91,15 +76,22 @@ public class JwtAuthenticationFilter
                             .buildDetails(request)
                     );
 
-                    SecurityContextHolder
-                        .getContext()
+                    SecurityContextHolder.getContext()
                         .setAuthentication(authentication);
+
+                    System.out.println(
+                        "AUTHENTICATION SET : " +
+                        SecurityContextHolder.getContext().getAuthentication()
+                    );
                 }
             }
 
-        } catch (Exception ignored) {
-            // Token invalide : on laisse Spring Security
-            // décider de l'accès à la ressource.
+        } catch (Exception e) {
+
+            System.out.println("JWT ERROR : " + e.getClass().getName());
+            System.out.println("JWT MESSAGE : " + e.getMessage());
+
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

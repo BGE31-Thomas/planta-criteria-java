@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
+import com.java.planta_criteria.user.Users;
+
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
@@ -28,15 +30,16 @@ public class JwtService {
         this.expiration = expiration;
     }
 
-    public String generateToken(UserDetails userDetails) {
+    public String generateToken(UserDetails userdetails) {
 
         Date now = new Date();
         Date expiry = new Date(
             now.getTime() + expiration
         );
-
+        System.out.println("Jwt username : " + userdetails.getUsername());
+       
         return Jwts.builder()
-            .subject(userDetails.getUsername())
+            .subject(userdetails.getUsername())
             .issuedAt(now)
             .expiration(expiry)
             .signWith(secretKey)
@@ -56,8 +59,12 @@ public class JwtService {
 
         String username = extractUsername(token);
 
-        return username.equals(userDetails.getUsername())
-            && !isTokenExpired(token);
+        boolean usernameMatch =
+            username.equals(userDetails.getUsername());
+
+        boolean expired = isTokenExpired(token);
+
+        return usernameMatch && !expired;
     }
 
     private boolean isTokenExpired(String token) {

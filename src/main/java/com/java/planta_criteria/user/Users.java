@@ -111,7 +111,7 @@ public class Users implements UserDetails{
     }
 
     public String getUsername() {
-        return username;
+        return email;
     }
 
     public void setUsername(String username) {
@@ -142,14 +142,33 @@ public class Users implements UserDetails{
         this.roles = roles;
     }
 
+    public String getNom(){
+        return username;
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
 
-        Set<String> userRoles = new HashSet<>(roles);
+        
+        Set<String> authorities = new HashSet<>();
+        System.out.println("Utilisateur : " + email);
+        System.out.println("Rôles en base : " + roles);
+        System.out.println("Authorities : " + authorities);
+        // Hiérarchie des rôles
+        if (roles.contains("SUPER_ADMIN")) {
+            authorities.add("ROLE_SUPER_ADMIN");
+            authorities.add("ROLE_ADMIN");
+            authorities.add("ROLE_USER");
 
-        userRoles.add("ROLE_USER");
+        } else if (roles.contains("ADMIN")) {
+            authorities.add("ROLE_ADMIN");
+            authorities.add("ROLE_USER");
 
-        return userRoles.stream()
+        } else {
+            authorities.add("ROLE_USER");
+        }
+
+        return authorities.stream()
             .map(SimpleGrantedAuthority::new)
             .toList();
     }

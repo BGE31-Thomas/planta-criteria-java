@@ -2,7 +2,7 @@ package com.java.planta_criteria.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -91,19 +91,19 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                .requestMatchers(
-                    "/uploads/images/**"
-                ).permitAll()
+                .requestMatchers("/uploads/images/**").permitAll()
 
                 // Routes publiques
-                .requestMatchers(
-                    "/api/auth/**"
-                ).permitAll()
+                .requestMatchers("/api/auth/**").permitAll()
 
                 .requestMatchers(
-                    org.springframework.http.HttpMethod.OPTIONS,
+                    HttpMethod.OPTIONS,
                     "/**"
                 ).permitAll()
+
+                // Administration réservée aux SUPER_ADMIN
+                .requestMatchers("/api/admin/**")
+                .hasRole("SUPER_ADMIN")
 
                 // Toutes les autres routes nécessitent une authentification
                 .anyRequest().authenticated()
