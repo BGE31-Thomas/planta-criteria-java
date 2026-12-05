@@ -32,7 +32,7 @@ public class SourceController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public SourceDto create(
         @RequestBody SourceDto dto
     ) {
@@ -40,7 +40,7 @@ public class SourceController {
     }
 
     @PutMapping("/{id}/{slug}")
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public SourceDto update(
         @PathVariable Integer id,
         @PathVariable String slug,

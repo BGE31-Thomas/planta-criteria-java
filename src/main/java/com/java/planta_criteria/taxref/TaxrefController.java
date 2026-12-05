@@ -33,11 +33,6 @@ public class TaxrefController {
     ) {
         List<PlantSearchDto> results = taxrefService.search(query);
 
-        System.out.println(">>> SEARCH : " + query);
-        System.out.println(">>> RESULTS : " + results.size());
-        System.out.println(">>> FIRST : " +
-        (results.isEmpty() ? "none" : results.get(0)));
-
         return results;
     }
 
@@ -51,7 +46,7 @@ public class TaxrefController {
         @PathVariable Integer id,
         @PathVariable String slug
     ) {
-        System.out.println(">>> FIND BY ID : " + id + " / " + slug);
+    
         return taxrefService.findByIdOrValidTaxon(id, slug);
     }
 }

@@ -109,7 +109,7 @@ public class SerieService {
         serie.setIntitule(dto.getIntitule());
         serie.setLieu(dto.getLieu());
         serie.setDate(dto.getDate());
-        System.out.println("User email: " + userEmail);
+       
         Users user = userRepository.findByEmail(Objects.requireNonNull(
             userEmail,
             "L'identifiant de l'utilisateur ne peut pas être null"

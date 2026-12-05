@@ -151,9 +151,7 @@ public class Users implements UserDetails{
 
         
         Set<String> authorities = new HashSet<>();
-        System.out.println("Utilisateur : " + email);
-        System.out.println("Rôles en base : " + roles);
-        System.out.println("Authorities : " + authorities);
+    
         // Hiérarchie des rôles
         if (roles.contains("SUPER_ADMIN")) {
             authorities.add("ROLE_SUPER_ADMIN");

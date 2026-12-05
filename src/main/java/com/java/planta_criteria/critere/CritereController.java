@@ -29,7 +29,7 @@ public class CritereController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public CritereDto create(
         @RequestBody CritereCreateDto dto
     ) {
@@ -37,6 +37,7 @@ public class CritereController {
     }
 
     @PutMapping("/{id}/{slug}")
+    @PreAuthorize("hasRole('ADMIN')")
     public CritereDto update(
         @PathVariable Integer id,
         @PathVariable String slug,
