@@ -1,5 +1,7 @@
 package com.java.planta_criteria.observation;
 
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ObservationRepository extends JpaRepository<Observation, Integer> {
@@ -7,4 +9,11 @@ public interface ObservationRepository extends JpaRepository<Observation, Intege
         Integer serieId,
         Integer planteId
     );
+
+     Optional<Observation>
+                findByIdAndSerieUserEmail(
+                        Integer id,
+                        String userEmail
+    );
+
 }

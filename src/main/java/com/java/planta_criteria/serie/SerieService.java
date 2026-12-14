@@ -49,18 +49,21 @@ public class SerieService {
        
     }
 
-    public SerieDto findById(Integer id, String slug) {
+    public SerieDto findById(
+        Integer id,
+        String slug,
+        String userEmail
+    ) {
+        Serie serie = serieRepository
+            .findByIdAndUserEmail(id, userEmail)
+            .orElseThrow(() ->
+                new SerieNotFoundException(id)
+            );
 
-        Serie serie = serieRepository.findById(Objects.requireNonNull(
-            id,
-            "L'identifiant de la série ne peut pas être null"
-        ))
-        .orElseThrow(() ->
-            new SerieNotFoundException(id)
-        );
-        
-        if(SlugUtils.toSlug(serie.getIntitule()).equals(slug) == false) {
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas à l'intitulé de la série");
+        if (!SlugUtils.toSlug(serie.getIntitule()).equals(slug)) {
+            throw new IllegalArgumentException(
+                "Le slug fourni est incorrect."
+            );
         }
 
         return serieMapper.toDto(serie);
@@ -91,7 +94,8 @@ public class SerieService {
         // 3. Création de l'observation et de ses critères
         ObservationDto observation = observationService.createWithCriteresSerie(
             savedSerie.getId(),
-            dto.getPlanteId()
+            dto.getPlanteId(),
+            userEmail
         );
 
         // 4. Retour des deux objets
@@ -162,36 +166,10 @@ public class SerieService {
 
         // Créer l'observation et ses critères
         ObservationDto observation =
-            observationService.createWithCriteresSerie(serieId, planteId);
+            observationService.createWithCriteresSerie(serieId, planteId, userEmail);
 
         return observation;
     }
 
-    @Transactional
-    public SerieSearchDto update(Integer serie_id,SerieSummaryDto dto,String slug) {
-
-        Serie serie = serieRepository.findById(Objects.requireNonNull(
-            serie_id,
-            "L'identifiant de la série ne peut pas être null"
-        ))
-        .orElseThrow(() ->
-            new SerieNotFoundException(serie_id)
-        );
-
-        if(SlugUtils.toSlug(serie.getIntitule()).equals(slug) == false) {
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas à l'intitulé de la série");
-        }
-
-
-
-        serie.setIntitule(dto.intitule());
-        serie.setLieu(dto.lieu());
-        serie.setDate(dto.date());
-
-        Serie saved =
-            serieRepository.save(serie);
-
-        return serieMapper.toSearchDto(saved);
-    }
 }
 

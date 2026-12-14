@@ -34,7 +34,6 @@ public class JwtService {
         Date expiry = new Date(
             now.getTime() + expiration
         );
-        System.out.println("Jwt username : " + userdetails.getUsername());
        
         return Jwts.builder()
             .subject(userdetails.getUsername())

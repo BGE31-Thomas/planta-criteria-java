@@ -26,13 +26,10 @@ public class ObservationCritereController {
         return observationCritereService.create(dto);
     }
 
-    @GetMapping("/{idObsCritere}/{slug}/statut/{idStatut}")
+    @PutMapping("/statut")
     public ObservationCritereDto update(
-        @PathVariable Integer idObsCritere,
-        @PathVariable String slug,
-        @PathVariable Integer idStatut
-    ) {
+        @RequestBody ObservationCritereCreateDto dto){
 
-        return observationCritereService.update(idObsCritere,slug,idStatut);
+        return observationCritereService.update(dto);
     }
 }

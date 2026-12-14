@@ -53,8 +53,7 @@ public class CritereService {
             );
 
         if(SlugUtils.toSlug(plante.getNomCompletHtml()).equals(slug) == false) {
-            System.out.println(">>> SLUG : " + slug);
-            System.out.println(">>> SLUG PLANTE : " + SlugUtils.toSlug(plante.getNomCompletHtml()));
+    
             throw new IllegalArgumentException("Le slug fourni ne correspond pas au nom complet de la plante");
         }
 

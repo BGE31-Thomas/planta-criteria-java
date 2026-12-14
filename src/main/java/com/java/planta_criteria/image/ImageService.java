@@ -178,7 +178,7 @@ public class ImageService {
     }
 
     public void supprimerImage(Integer imageId) throws IOException {
-        System.out.println("SUpprimer");
+       
         // Récupérer l'image
         Image image = imageRepository.findById(imageId)
             .orElseThrow(() -> new EntityNotFoundException(

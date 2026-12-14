@@ -79,17 +79,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext()
                         .setAuthentication(authentication);
 
-                    System.out.println(
-                        "AUTHENTICATION SET : " +
-                        SecurityContextHolder.getContext().getAuthentication()
-                    );
+                    
                 }
             }
 
         } catch (Exception e) {
-
-            System.out.println("JWT ERROR : " + e.getClass().getName());
-            System.out.println("JWT MESSAGE : " + e.getMessage());
 
             SecurityContextHolder.clearContext();
         }

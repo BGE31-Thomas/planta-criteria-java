@@ -49,7 +49,7 @@ public class ImageController {
     value = "/critere/{critereId}",
     consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ImageDto> uploadPourCritere(
             @PathVariable Integer critereId,
             @RequestParam("file") MultipartFile file
@@ -80,7 +80,7 @@ public class ImageController {
     }
 
     @DeleteMapping("/{imageId}")
-    @PreAuthorize("hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> supprimerImage(
             @PathVariable Integer imageId
     ) throws IOException {
