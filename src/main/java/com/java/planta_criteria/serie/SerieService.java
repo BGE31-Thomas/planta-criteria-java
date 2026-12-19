@@ -8,7 +8,6 @@ import com.java.planta_criteria.serie.dto.SerieDto;
 import com.java.planta_criteria.serie.dto.SerieObservationCreateDto;
 import com.java.planta_criteria.serie.dto.SerieObservationDto;
 import com.java.planta_criteria.serie.dto.SerieSearchDto;
-import com.java.planta_criteria.serie.dto.SerieSummaryDto;
 import com.java.planta_criteria.user.UserNotFoundException;
 import com.java.planta_criteria.user.UserRepository;
 import com.java.planta_criteria.user.Users;

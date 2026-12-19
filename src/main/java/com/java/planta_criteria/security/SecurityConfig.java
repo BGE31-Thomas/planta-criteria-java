@@ -1,7 +1,10 @@
 package com.java.planta_criteria.security;
 
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -22,18 +25,19 @@ import org.springframework.web.cors.CorsConfigurationSource;
 
 import com.java.planta_criteria.user.CustomUserDetailsService;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
+
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CustomUserDetailsService userDetailsService;
 
     public SecurityConfig(
         JwtAuthenticationFilter jwtAuthenticationFilter,
         CustomUserDetailsService userDetailsService
     ) {
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.userDetailsService = userDetailsService;
     }
 
@@ -72,55 +76,158 @@ public class SecurityConfig {
      * Configuration de la sécurité HTTP.
      */
     @Bean
-    SecurityFilterChain securityFilterChain(
+    public SecurityFilterChain securityFilterChain(
         HttpSecurity http,
-        AuthenticationProvider authenticationProvider,
+        JwtAuthenticationFilter jwtAuthenticationFilter,
+        @Qualifier("corsConfigurationSource")
         CorsConfigurationSource corsConfigurationSource
     ) throws Exception {
 
         http
+
+            // Configuration CORS
+            .cors(cors -> cors.configurationSource(
+                corsConfigurationSource
+            ))
+
+            // API utilisant uniquement des JWT Bearer
             .csrf(csrf -> csrf.disable())
 
-            .sessionManagement(session ->
-                session.sessionCreationPolicy(
+            // Désactivation des autres méthodes
+            // d'authentification HTTP
+            .formLogin(form -> form.disable())
+            .httpBasic(basic -> basic.disable())
+            .logout(logout -> logout.disable())
+
+            // Pas de sauvegarde des requêtes en session
+            .requestCache(cache -> cache.disable())
+
+            // Absence de session serveur
+            .sessionManagement(session -> session
+                .sessionCreationPolicy(
                     SessionCreationPolicy.STATELESS
                 )
             )
 
-            .authenticationProvider(authenticationProvider)
+            // Gestion des erreurs
+            .exceptionHandling(exception -> exception
 
+                .authenticationEntryPoint(
+                    (request, response, authException) -> {
+
+                        response.setStatus(
+                            HttpServletResponse.SC_UNAUTHORIZED
+                        );
+
+                        response.setContentType(
+                            "application/json;charset=UTF-8"
+                        );
+
+                        response.setHeader(
+                            HttpHeaders.WWW_AUTHENTICATE,
+                            "Bearer"
+                        );
+
+                        response.getWriter().write("""
+                            {
+                                "status": 401,
+                                "message": "Authentification requise ou session invalide."
+                            }
+                            """);
+                    }
+                )
+
+                .accessDeniedHandler(
+                    (request, response, accessDeniedException) -> {
+
+                        response.setStatus(
+                            HttpServletResponse.SC_FORBIDDEN
+                        );
+
+                        response.setContentType(
+                            "application/json;charset=UTF-8"
+                        );
+
+                        response.getWriter().write("""
+                            {
+                                "status": 403,
+                                "message": "Accès non autorisé."
+                            }
+                            """);
+                    }
+                )
+            )
+
+            // Autorisations
             .authorizeHttpRequests(auth -> auth
 
-                .requestMatchers("/uploads/**").denyAll()
+                // Gestion interne des erreurs Spring Boot
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                    .permitAll()
 
-                .requestMatchers("/api/images/**")
-                    .hasRole("USER")
+                // Interdiction de l'ancien accès aux images
+                .requestMatchers("/uploads/**")
+                    .denyAll()
 
-                // Routes publiques
-                .requestMatchers("/api/auth/**").permitAll()
-
+                // Authentification publique
                 .requestMatchers(
-                    HttpMethod.OPTIONS,
-                    "/**"
+                    HttpMethod.POST,
+                    "/api/auth/login",
+                    "/api/auth/register",
+                    "/api/auth/password/forgot",
+                    "/api/auth/password/reset"
                 ).permitAll()
 
-                // Administration réservée aux SUPER_ADMIN
-                .requestMatchers("/api/admin/**")
-                .hasRole("SUPER_ADMIN")
+                // Vérification du compte
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/auth/verify"
+                ).permitAll()
 
-                // Toutes les autres routes nécessitent une authentification
-                .anyRequest().authenticated()
+                // Autres routes d'authentification interdites
+                .requestMatchers("/api/auth/**")
+                    .denyAll()
+
+                // Administration
+                .requestMatchers("/api/admin/**")
+                    .hasRole("SUPER_ADMIN")
+
+                // Fonctionnalités de Planta-criteria
+                .requestMatchers(
+                    "/api/plants/**",
+                    "/api/series/**",
+                    "/api/observations/**",
+                    "/api/observations-criteres/**",
+                    "/api/criteres/**",
+                    "/api/images/**",
+                    "/api/sources/**",
+                    "/api/statuts/**"
+                ).hasRole("USER")
+
+                // Toute autre route est interdite
+                .anyRequest()
+                    .denyAll()
             )
 
             .addFilterBefore(
                 jwtAuthenticationFilter,
                 UsernamePasswordAuthenticationFilter.class
-            )
-
-            .cors(cors ->
-                cors.configurationSource(corsConfigurationSource)
             );
 
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter>
+            jwtFilterRegistration(
+                JwtAuthenticationFilter filter
+            ) {
+
+        FilterRegistrationBean<JwtAuthenticationFilter>
+            registration = new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
     }
 }

@@ -2,30 +2,76 @@ package com.java.planta_criteria.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.ExpiredJwtException;
 
 @Service
 public class JwtService {
 
     private final SecretKey secretKey;
     private final long expiration;
+    private final JwtParser jwtParser;
 
     public JwtService(
         @Value("${jwt.secret}") String secret,
-        @Value("${jwt.expiration:3600000}") long expiration
+        @Value("${jwt.expiration}") long expiration
     ) {
-        this.secretKey = Keys.hmacShaKeyFor(
-            secret.getBytes(StandardCharsets.UTF_8)
-        );
 
+        byte[] keyBytes = Decoders.BASE64.decode(secret);
+
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
         this.expiration = expiration;
+
+        this.jwtParser = Jwts.parser()
+            .verifyWith(secretKey)
+            .build();
+    }
+
+    public Claims parseAccessToken(String token) {
+
+    Claims claims = jwtParser
+            .parseSignedClaims(token)
+            .getPayload();
+
+        String subject = claims.getSubject();
+        Date expirationDate = claims.getExpiration();
+
+        if (subject == null || subject.isBlank()) {
+
+            throw new MalformedJwtException(
+                "Sujet du JWT manquant."
+            );
+        }
+
+        if (expirationDate == null) {
+
+            throw new MalformedJwtException(
+                "Date d'expiration manquante."
+            );
+        }
+
+        if (!expirationDate.after(new Date())) {
+
+            throw new ExpiredJwtException(
+                null,
+                claims,
+                "JWT expiré."
+            );
+        }
+
+        return claims;
     }
 
     public String generateToken(UserDetails userdetails) {
