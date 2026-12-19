@@ -91,7 +91,10 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                .requestMatchers("/uploads/images/**").permitAll()
+                .requestMatchers("/uploads/**").denyAll()
+
+                .requestMatchers("/api/images/**")
+                    .hasRole("USER")
 
                 // Routes publiques
                 .requestMatchers("/api/auth/**").permitAll()

@@ -4,6 +4,7 @@ import com.java.planta_criteria.observation_critere.dto.ObservationCritereCreate
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereDto;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,15 +22,19 @@ public class ObservationCritereController {
 
     @PostMapping
     public ObservationCritereDto create(
-        @RequestBody ObservationCritereCreateDto dto
+        @RequestBody ObservationCritereCreateDto dto,
+        Authentication authentication
     ) {
-        return observationCritereService.create(dto);
+
+        return observationCritereService.create(dto, authentication.getName());
     }
 
     @PutMapping("/statut")
     public ObservationCritereDto update(
-        @RequestBody ObservationCritereCreateDto dto){
+        @RequestBody ObservationCritereCreateDto dto,
+        Authentication authentication
+    ) {
 
-        return observationCritereService.update(dto);
+        return observationCritereService.update(dto, authentication.getName());
     }
 }
