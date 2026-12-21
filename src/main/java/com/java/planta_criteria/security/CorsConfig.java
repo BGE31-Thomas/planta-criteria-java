@@ -49,6 +49,10 @@ public class CorsConfig {
 
         configuration.setMaxAge(3600L);
 
+        configuration.setExposedHeaders(
+            List.of("Retry-After")
+        );
+
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();
 

@@ -28,6 +28,8 @@ import com.java.planta_criteria.user.CustomUserDetailsService;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.java.planta_criteria.security.ratelimit.RateLimitFilter;
+
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -79,6 +81,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
         HttpSecurity http,
         JwtAuthenticationFilter jwtAuthenticationFilter,
+        RateLimitFilter rateLimitFilter,
         @Qualifier("corsConfigurationSource")
         CorsConfigurationSource corsConfigurationSource
     ) throws Exception {
@@ -212,6 +215,11 @@ public class SecurityConfig {
             .addFilterBefore(
                 jwtAuthenticationFilter,
                 UsernamePasswordAuthenticationFilter.class
+            )
+
+            .addFilterAfter(
+                rateLimitFilter,
+                JwtAuthenticationFilter.class
             );
 
         return http.build();
@@ -224,6 +232,20 @@ public class SecurityConfig {
             ) {
 
         FilterRegistrationBean<JwtAuthenticationFilter>
+            registration = new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter>
+            rateLimitFilterRegistration(
+                RateLimitFilter filter
+            ) {
+
+        FilterRegistrationBean<RateLimitFilter>
             registration = new FilterRegistrationBean<>(filter);
 
         registration.setEnabled(false);

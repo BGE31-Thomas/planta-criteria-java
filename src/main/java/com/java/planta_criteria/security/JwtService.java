@@ -11,9 +11,7 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.util.Date;
 
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.ExpiredJwtException;
 
@@ -41,7 +39,7 @@ public class JwtService {
 
     public Claims parseAccessToken(String token) {
 
-    Claims claims = jwtParser
+        Claims claims = jwtParser
             .parseSignedClaims(token)
             .getPayload();
 

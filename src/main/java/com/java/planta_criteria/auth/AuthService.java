@@ -7,6 +7,7 @@ import com.java.planta_criteria.auth.dto.RegisterDto;
 import com.java.planta_criteria.email.EmailService;
 import com.java.planta_criteria.security.JwtService;
 import com.java.planta_criteria.security.UserRoles;
+import com.java.planta_criteria.security.ratelimit.RateLimitService;
 import com.java.planta_criteria.user.Users;
 
 import jakarta.transaction.Transactional;
@@ -29,6 +30,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.Locale;
+
 @Service
 public class AuthService {
 
@@ -37,7 +40,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
-
+    private final RateLimitService rateLimitService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     private String generateVerificationToken() {
@@ -55,21 +58,32 @@ public class AuthService {
         JwtService jwtService,
         UserRepository userRepository,
         PasswordEncoder passwordEncoder,
-        EmailService emailService
+        EmailService emailService,
+        RateLimitService rateLimitService
     ) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        this.rateLimitService = rateLimitService;
     }
 
     public AuthResponse login(LoginRequest request) {
 
+        String email = request.email()
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        rateLimitService.require(
+            RateLimitService.Rule.LOGIN_ACCOUNT,
+            email
+        );
+
         Authentication authentication =
             authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                    request.email(),
+                    email,
                     request.password()
                 )
             );
@@ -78,7 +92,7 @@ public class AuthService {
             (UserDetails) authentication.getPrincipal();
 
         Users user =
-            userRepository.findByEmail(request.email())
+            userRepository.findByEmail(email)
                 .orElseThrow();
 
         String token = jwtService.generateToken(userDetails);
@@ -155,6 +169,15 @@ public class AuthService {
 
     @Transactional
     public void forgotPassword(String email) {
+
+        String accountEmail = email
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        rateLimitService.require(
+            RateLimitService.Rule.FORGOT_ACCOUNT,
+            accountEmail
+        );
 
         userRepository.findByEmail(email).ifPresent(user -> {
 
