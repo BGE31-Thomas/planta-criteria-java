@@ -1,6 +1,7 @@
 package com.java.planta_criteria.security;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +22,9 @@ import org.springframework.security.authentication.ProviderManager;
 
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import com.java.planta_criteria.user.CustomUserDetailsService;
@@ -83,7 +87,9 @@ public class SecurityConfig {
         JwtAuthenticationFilter jwtAuthenticationFilter,
         RateLimitFilter rateLimitFilter,
         @Qualifier("corsConfigurationSource")
-        CorsConfigurationSource corsConfigurationSource
+        CorsConfigurationSource corsConfigurationSource,
+        CookieCsrfTokenRepository csrfTokenRepository
+        
     ) throws Exception {
 
         http
@@ -94,7 +100,37 @@ public class SecurityConfig {
             ))
 
             // API utilisant uniquement des JWT Bearer
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf
+
+            .csrfTokenRepository(csrfTokenRepository)
+
+            .csrfTokenRequestHandler(
+                new SpaCsrfTokenRequestHandler()
+            )
+
+            .requireCsrfProtectionMatcher(
+                new OrRequestMatcher(
+
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(
+                            HttpMethod.POST,
+                            "/api/auth/login"
+                        ),
+
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(
+                            HttpMethod.POST,
+                            "/api/auth/refresh"
+                        ),
+
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(
+                            HttpMethod.POST,
+                            "/api/auth/logout"
+                        )
+                )
+            )
+        )
 
             // Désactivation des autres méthodes
             // d'authentification HTTP
@@ -187,6 +223,17 @@ public class SecurityConfig {
                     "/api/auth/verify"
                 ).permitAll()
 
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/auth/csrf"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/auth/refresh",
+                    "/api/auth/logout"
+                ).permitAll()
+
                 // Autres routes d'authentification interdites
                 .requestMatchers("/api/auth/**")
                     .denyAll()
@@ -252,4 +299,27 @@ public class SecurityConfig {
 
         return registration;
     }
+
+    @Bean
+    public CookieCsrfTokenRepository csrfTokenRepository(
+
+        @Value("${app.auth.cookie-secure:true}")
+        boolean secure
+
+    ) {
+
+        CookieCsrfTokenRepository repository =
+            CookieCsrfTokenRepository.withHttpOnlyFalse();
+
+        repository.setCookiePath("/");
+
+        repository.setCookieCustomizer(cookie -> cookie
+            .secure(secure)
+            .sameSite("Strict")
+        );
+
+        return repository;
+    }
+
+ 
 }

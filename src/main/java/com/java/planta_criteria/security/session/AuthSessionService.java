@@ -415,4 +415,28 @@ public class AuthSessionService {
             WHERE expires_at <= CURRENT_TIMESTAMP
             """);
     }
+
+    public boolean isActiveForEmail(
+        UUID sessionId,
+        String email
+    ) {
+
+        Boolean active = jdbcTemplate.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1
+                FROM auth_session s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.id = ?
+                AND u.email = ?
+                AND s.revoked_at IS NULL
+                AND s.expires_at > CURRENT_TIMESTAMP
+            )
+            """,
+            Boolean.class,
+            sessionId,
+            email
+        );
+
+        return Boolean.TRUE.equals(active);
+    }
 }

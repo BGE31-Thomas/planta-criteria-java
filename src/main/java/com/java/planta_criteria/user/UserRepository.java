@@ -1,6 +1,12 @@
 package com.java.planta_criteria.user;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
+
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<Users, Integer> {
@@ -13,4 +19,14 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
     Optional<Users> findByVerificationToken(String token);
 
     Optional<Users> findByResetToken(String resetToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u
+        FROM Users u
+        WHERE u.email = :email
+        """)
+    Optional<Users> findByEmailForUpdate(
+        @Param("email") String email
+    );
 }

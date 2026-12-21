@@ -8,8 +8,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
+import com.java.planta_criteria.security.session.SessionGrant;
+
 import javax.crypto.SecretKey;
+
+import java.time.Instant;
 import java.util.Date;
+import java.util.Map;
+import java.util.UUID;
 
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.MalformedJwtException;
@@ -69,20 +75,67 @@ public class JwtService {
             );
         }
 
+        String sessionId = claims.get(
+            "sid",
+            String.class
+        );
+
+        if (sessionId == null || sessionId.isBlank()) {
+
+            throw new MalformedJwtException(
+                "Identifiant de session manquant."
+            );
+        }
+
+        try {
+
+            UUID.fromString(sessionId);
+
+        } catch (IllegalArgumentException e) {
+
+            throw new MalformedJwtException(
+                "Identifiant de session invalide."
+            );
+        }
+
         return claims;
     }
 
-    public String generateToken(UserDetails userdetails) {
+   public String generateToken(
+        String email,
+        Map<String, Object> claims,
+        SessionGrant session
+    ) {
 
-        Date now = new Date();
-        Date expiry = new Date(
-            now.getTime() + expiration
-        );
-       
+        Instant now = Instant.now();
+
+        Instant tokenExpiration =
+            now.plusMillis(expiration);
+
+        Instant sessionExpiration =
+            session.expiresAt().toInstant();
+
+        if (sessionExpiration.isBefore(tokenExpiration)) {
+
+            tokenExpiration = sessionExpiration;
+        }
+
+        if (!tokenExpiration.isAfter(now)) {
+
+            throw new IllegalStateException(
+                "La session a expiré."
+            );
+        }
+
         return Jwts.builder()
-            .subject(userdetails.getUsername())
-            .issuedAt(now)
-            .expiration(expiry)
+            .claims(claims)
+            .subject(email)
+            .claim(
+                "sid",
+                session.sessionId().toString()
+            )
+            .issuedAt(Date.from(now))
+            .expiration(Date.from(tokenExpiration))
             .signWith(secretKey)
             .compact();
     }

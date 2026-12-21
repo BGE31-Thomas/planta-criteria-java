@@ -19,7 +19,10 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.java.planta_criteria.security.session.AuthSessionService;
+
 import java.io.IOException;
+import java.util.UUID;
 
 @Component
 public class JwtAuthenticationFilter
@@ -29,13 +32,17 @@ public class JwtAuthenticationFilter
 
     private final UserDetailsService userDetailsService;
 
+    private final AuthSessionService authSessionService;
+
     public JwtAuthenticationFilter(
         JwtService jwtService,
-        UserDetailsService userDetailsService
+        UserDetailsService userDetailsService,
+        AuthSessionService authSessionService
     ) {
 
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.authSessionService = authSessionService;
     }
 
     @Override
@@ -67,36 +74,47 @@ public class JwtAuthenticationFilter
 
                 String email = claims.getSubject();
 
-                UserDetails userDetails =
-                    userDetailsService.loadUserByUsername(email);
+                UUID sessionId = UUID.fromString(
+                    claims.get("sid", String.class)
+                );
 
                 if (
-                    email.equals(userDetails.getUsername())
-                    && userDetails.isEnabled()
-                    && userDetails.isAccountNonLocked()
-                    && userDetails.isAccountNonExpired()
-                    && userDetails.isCredentialsNonExpired()
+                    authSessionService.isActiveForEmail(
+                        sessionId,
+                        email
+                    )
                 ) {
 
-                    UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
+                    UserDetails userDetails =
+                        userDetailsService.loadUserByUsername(email);
+
+                    if (
+                        email.equals(userDetails.getUsername())
+                        && userDetails.isEnabled()
+                        && userDetails.isAccountNonLocked()
+                        && userDetails.isAccountNonExpired()
+                        && userDetails.isCredentialsNonExpired()
+                    ) {
+
+                        UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                            );
+
+                        authentication.setDetails(
+                            new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
                         );
 
-                    authentication.setDetails(
-                        new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-                    );
+                        SecurityContext context =
+                            SecurityContextHolder.createEmptyContext();
 
-                    SecurityContext context =
-                        SecurityContextHolder.createEmptyContext();
+                        context.setAuthentication(authentication);
 
-                    context.setAuthentication(authentication);
-
-                    SecurityContextHolder.setContext(context);
-
+                        SecurityContextHolder.setContext(context);
+                    }
                 }
 
             } catch (

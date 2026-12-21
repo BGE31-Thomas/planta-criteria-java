@@ -23,6 +23,9 @@ public class RateLimitService {
         FORGOT_IP(5, Duration.ofHours(1)),
         FORGOT_ACCOUNT(3, Duration.ofHours(1)),
 
+        REFRESH_IP(20, Duration.ofMinutes(1)),
+        LOGOUT_IP(20, Duration.ofMinutes(1)),
+
         RESET_IP(5, Duration.ofMinutes(1)),
         VERIFY_IP(10, Duration.ofMinutes(1)),
 
@@ -38,7 +41,10 @@ public class RateLimitService {
         Rule(long capacity, Duration period) {
             this.capacity = capacity;
             this.period = period;
+           
         }
+
+        
     }
 
     private record BucketKey(

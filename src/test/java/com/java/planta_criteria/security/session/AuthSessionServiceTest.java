@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @JdbcTest(properties = {
     "spring.flyway.enabled=false",
     "spring.sql.init.mode=never",
-    "app.auth.session-hours=10"
+    "app.auth.session-hours=5"
 })
 @AutoConfigureTestDatabase(
     replace = AutoConfigureTestDatabase.Replace.NONE

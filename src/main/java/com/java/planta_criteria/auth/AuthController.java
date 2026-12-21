@@ -5,13 +5,19 @@ import com.java.planta_criteria.auth.dto.ForgotPasswordDto;
 import com.java.planta_criteria.auth.dto.LoginRequest;
 import com.java.planta_criteria.auth.dto.PasswordResetDto;
 import com.java.planta_criteria.auth.dto.RegisterDto;
+import com.java.planta_criteria.security.session.RefreshCookieService;
 
 import jakarta.validation.Valid;
 
 import java.util.Map;
+import java.util.Optional;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 @RequestMapping("/api/auth")
@@ -20,16 +26,48 @@ public class AuthController {
 
     private final AuthService authService;
 
-    public AuthController(AuthService authService) {
+    private final RefreshCookieService refreshCookieService;
+
+    public AuthController(
+        AuthService authService,
+        RefreshCookieService refreshCookieService) {
         this.authService = authService;
+        this.refreshCookieService = refreshCookieService;
     }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
-            @RequestBody LoginRequest request
+
+        @Valid @RequestBody LoginRequest request,
+
+        @CookieValue(
+            name = RefreshCookieService.COOKIE_NAME,
+            required = false
+        )
+        String previousRefreshToken
+
     ) {
-        AuthResponse response = authService.login(request);
-        return ResponseEntity.ok(response);
+
+        SessionAuthResult result = authService.login(
+            request,
+            previousRefreshToken
+        );
+
+        ResponseCookie cookie =
+            refreshCookieService.create(
+                result.session()
+            );
+
+        return ResponseEntity.ok()
+
+            .header(
+                HttpHeaders.SET_COOKIE,
+                cookie.toString()
+            )
+
+            .cacheControl(CacheControl.noStore())
+
+            .body(result.response());
     }
 
     @PostMapping("/register")
@@ -82,5 +120,85 @@ public class AuthController {
         return ResponseEntity.ok(
             Map.of("message", "Votre mot de passe a été modifié.")
         );
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(
+
+        @CookieValue(
+            name = RefreshCookieService.COOKIE_NAME,
+            required = false
+        )
+        String refreshToken
+
+    ) {
+
+        Optional<SessionAuthResult> result =
+            authService.refresh(refreshToken);
+
+        if (result.isEmpty()) {
+
+            return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+
+                .header(
+                    HttpHeaders.SET_COOKIE,
+                    refreshCookieService.clear().toString()
+                )
+
+                .cacheControl(CacheControl.noStore())
+
+                .build();
+        }
+
+        SessionAuthResult renewed = result.get();
+
+        return ResponseEntity.ok()
+
+            .header(
+                HttpHeaders.SET_COOKIE,
+                refreshCookieService.create(
+                    renewed.session()
+                ).toString()
+            )
+
+            .cacheControl(CacheControl.noStore())
+
+            .body(renewed.response());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+
+        @CookieValue(
+            name = RefreshCookieService.COOKIE_NAME,
+            required = false
+        )
+        String refreshToken
+
+    ) {
+
+        authService.logout(refreshToken);
+
+        return ResponseEntity.noContent()
+
+            .header(
+                HttpHeaders.SET_COOKIE,
+                refreshCookieService.clear().toString()
+            )
+
+            .cacheControl(CacheControl.noStore())
+
+            .build();
+    }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
+
+        csrfToken.getToken();
+
+        return ResponseEntity.noContent()
+            .cacheControl(CacheControl.noStore())
+            .build();
     }
 }

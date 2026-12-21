@@ -1,6 +1,7 @@
 package com.java.planta_criteria.security;
 
 import com.java.planta_criteria.security.ratelimit.RateLimitService;
+import com.java.planta_criteria.security.session.AuthSessionService;
 import com.java.planta_criteria.serie.SerieController;
 import com.java.planta_criteria.serie.SerieService;
 import com.java.planta_criteria.user.CustomUserDetailsService;
@@ -15,6 +16,7 @@ import io.jsonwebtoken.io.Encoders;
 
 import javax.crypto.SecretKey;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -55,6 +58,9 @@ class SecurityIntegrationTest {
     private static final SecretKey KEY =
         Jwts.SIG.HS512.key().build();
 
+    @MockitoBean
+    private AuthSessionService authSessionService;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -66,6 +72,20 @@ class SecurityIntegrationTest {
 
     @MockitoBean
     private UserAdminService userAdminService;
+
+    private static final UUID SESSION_ID =
+        UUID.randomUUID();
+
+    @BeforeEach
+    void configureSession() {
+
+        when(
+            authSessionService.isActiveForEmail(
+                SESSION_ID,
+                EMAIL
+            )
+        ).thenReturn(true);
+    }
 
     @DynamicPropertySource
     static void configureProperties(
@@ -92,11 +112,12 @@ class SecurityIntegrationTest {
         SecretKey key,
         Instant expiration
     ) {
-
+        
         return Jwts.builder()
             .subject(EMAIL)
             .expiration(Date.from(expiration))
             .signWith(key)
+            .claim("sid", SESSION_ID.toString())
             .compact();
     }
 
@@ -422,5 +443,30 @@ class SecurityIntegrationTest {
             .andExpect(header().doesNotExist(
                 HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN
             ));
+    }
+
+    @Test
+    void sessionRevoqueeDoitRetourner401()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        when(
+            authSessionService.isActiveForEmail(
+                SESSION_ID,
+                EMAIL
+            )
+        ).thenReturn(false);
+
+        mockMvc.perform(
+            get("/api/series/user")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+        )
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(serieService);
     }
 }

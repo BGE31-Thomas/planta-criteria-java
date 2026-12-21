@@ -8,10 +8,13 @@ import com.java.planta_criteria.email.EmailService;
 import com.java.planta_criteria.security.JwtService;
 import com.java.planta_criteria.security.UserRoles;
 import com.java.planta_criteria.security.ratelimit.RateLimitService;
+import com.java.planta_criteria.security.session.AuthSessionService;
+import com.java.planta_criteria.security.session.SessionGrant;
 import com.java.planta_criteria.user.Users;
 
 import jakarta.transaction.Transactional;
 
+import com.java.planta_criteria.user.CustomUserDetailsService;
 import com.java.planta_criteria.user.UserRepository;
 
 import java.nio.charset.StandardCharsets;
@@ -19,18 +22,24 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Set;
 import java.security.MessageDigest;
 
+import java.util.List;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -42,6 +51,8 @@ public class AuthService {
     private final EmailService emailService;
     private final RateLimitService rateLimitService;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final AuthSessionService authSessionService;
+    private final CustomUserDetailsService userDetailsService;
 
     private String generateVerificationToken() {
 
@@ -59,7 +70,9 @@ public class AuthService {
         UserRepository userRepository,
         PasswordEncoder passwordEncoder,
         EmailService emailService,
-        RateLimitService rateLimitService
+        RateLimitService rateLimitService,
+        AuthSessionService authSessionService,
+        CustomUserDetailsService userDetailsService
     ) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
@@ -67,19 +80,29 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
         this.rateLimitService = rateLimitService;
+        this.authSessionService = authSessionService;
+        this.userDetailsService = userDetailsService;
     }
 
-    public AuthResponse login(LoginRequest request) {
+    @Transactional
+    public SessionAuthResult login(
+        LoginRequest request,
+        String previousRefreshToken
+    ) {
 
-        String email = request.email()
-            .trim()
-            .toLowerCase(Locale.ROOT);
+        String email = request.email().trim();
 
+        // 1. Vérification du Rate Limiting
         rateLimitService.require(
             RateLimitService.Rule.LOGIN_ACCOUNT,
-            email
+            email.toLowerCase(Locale.ROOT)
         );
 
+        // 2. Récupération et verrouillage de l'utilisateur
+        Optional<Users> lockedUser =
+            userRepository.findByEmailForUpdate(email.toLowerCase(Locale.ROOT));
+
+        // 3. Authentification par Spring Security
         Authentication authentication =
             authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
@@ -88,21 +111,127 @@ public class AuthService {
                 )
             );
 
+        // 4. Récupération de l'utilisateur authentifié
+        Users user = lockedUser
+            .filter(u ->
+                u.getEmail().equals(authentication.getName())
+            )
+            .orElseThrow(() ->
+                new BadCredentialsException(
+                    "Identifiants incorrects."
+                )
+            );
+
+        // 5. Révocation de l'ancienne session du navigateur
+        authSessionService.revokeByRefreshToken(
+            previousRefreshToken
+        );
+
+        // 6. Création d'une nouvelle session
+        SessionGrant session =
+            authSessionService.createSession(
+                user.getId()
+            );
+
+        // 7. Génération du JWT et construction de la réponse
+        return buildSessionResult(user, session);
+    }
+
+    private SessionAuthResult buildSessionResult(
+        Users user,
+        SessionGrant session
+    ) {
+
         UserDetails userDetails =
-            (UserDetails) authentication.getPrincipal();
+            userDetailsService.loadUserByUsername(
+                user.getEmail()
+            );
 
-        Users user =
-            userRepository.findByEmail(email)
-                .orElseThrow();
+        @SuppressWarnings("null")
+        List<String> roles = userDetails
+            .getAuthorities()
+            .stream()
+            .map(GrantedAuthority::getAuthority)
+            .map(role -> role.replaceFirst("^ROLE_", ""))
+            .toList();
 
-        String token = jwtService.generateToken(userDetails);
+        Map<String, Object> claims = new HashMap<>();
 
-        return new AuthResponse(
+        claims.put("username", user.getNom());
+        claims.put("roles", roles);
+
+        String token = jwtService.generateToken(
+            user.getEmail(),
+            claims,
+            session
+        );
+
+        AuthResponse response = new AuthResponse(
             token,
             user.getId(),
             user.getEmail(),
-            user.getUsername(),
+            user.getNom(),
             user.getRoles()
+        );
+
+        return new SessionAuthResult(
+            response,
+            session
+        );
+    }
+
+    public Optional<SessionAuthResult> refresh(
+        String refreshToken
+    ) {
+
+        Optional<SessionGrant> rotated =
+            authSessionService.rotate(refreshToken);
+
+        if (rotated.isEmpty()) {
+            return Optional.empty();
+        }
+
+        SessionGrant session = rotated.get();
+
+        Optional<Users> optionalUser =
+            userRepository.findById(
+                Math.toIntExact(session.userId())
+            );
+
+        if (optionalUser.isEmpty()) {
+
+            authSessionService.revokeSession(
+                session.sessionId()
+            );
+
+            return Optional.empty();
+        }
+
+        Users user = optionalUser.get();
+
+        if (
+            !user.isEnabled()
+            || !user.isAccountNonLocked()
+            || !user.isAccountNonExpired()
+            || !user.isCredentialsNonExpired()
+        ) {
+
+            authSessionService.revokeSession(
+                session.sessionId()
+            );
+
+            return Optional.empty();
+        }
+
+        if (!authSessionService.isActive(
+            session.sessionId(),
+            session.userId()
+        )) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            buildSessionResult(user, session)
         );
     }
 
@@ -224,6 +353,10 @@ public class AuthService {
         user.setResetToken(null);
         user.setResetTokenExpiration(null);
 
+        authSessionService.revokeAllForUser(
+            user.getId()
+        );
+
         userRepository.save(user);
     }
 
@@ -252,6 +385,13 @@ public class AuthService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    public void logout(String refreshToken) {
+
+        authSessionService.revokeByRefreshToken(
+            refreshToken
+        );
     }
 
 }

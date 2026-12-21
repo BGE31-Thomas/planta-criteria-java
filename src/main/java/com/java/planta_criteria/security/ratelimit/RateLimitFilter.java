@@ -69,6 +69,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/images/upload/**"
         );
 
+    private static final RequestMatcher REFRESH =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/refresh"
+        );
+
+    private static final RequestMatcher LOGOUT =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/logout"
+        );
+
     public RateLimitFilter(
         RateLimitService rateLimitService
     ) {
@@ -195,6 +207,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         if (VERIFY.matches(request)) {
             return VERIFY_IP;
+        }
+
+        if (REFRESH.matches(request)) {
+            return REFRESH_IP;
+        }
+
+        if (LOGOUT.matches(request)) {
+            return LOGOUT_IP;
         }
 
         return null;
