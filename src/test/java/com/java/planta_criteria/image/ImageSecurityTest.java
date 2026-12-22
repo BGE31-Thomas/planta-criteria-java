@@ -131,7 +131,7 @@ class ImageSecurityTest {
             );
 
         assertEquals(
-            HttpStatus.PAYLOAD_TOO_LARGE,
+            HttpStatus.CONTENT_TOO_LARGE,
             exception.getStatusCode()
         );
     }

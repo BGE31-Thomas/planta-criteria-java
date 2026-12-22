@@ -12,8 +12,6 @@ import com.java.planta_criteria.taxref.TaxrefRepository;
 import com.java.planta_criteria.utils.SlugUtils;
 import com.java.planta_criteria.taxref.TaxrefNotFoundException;
 
-import io.micrometer.common.lang.NonNull;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.java.planta_criteria.source.Source;
@@ -43,7 +41,7 @@ public class CritereService {
     }
 
     @Transactional(readOnly = true)
-    public List<CritereDto> findByPlante(@NonNull Integer planteId, @NonNull String slug) {
+    public List<CritereDto> findByPlante(Integer planteId, String slug) {
 
         Taxref plante = taxrefRepository.findById(
             Objects.requireNonNull(planteId, "L'identifiant de la plante ne peut pas être null")

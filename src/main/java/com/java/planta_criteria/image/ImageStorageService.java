@@ -162,7 +162,7 @@ public class ImageStorageService {
 
         if (file.getSize() > maxFileSize) {
             throw new ResponseStatusException(
-                HttpStatus.PAYLOAD_TOO_LARGE,
+                HttpStatus.CONTENT_TOO_LARGE,
                 "Le fichier est trop volumineux."
             );
         }
