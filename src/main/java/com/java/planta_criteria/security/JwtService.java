@@ -131,6 +131,11 @@ public class JwtService {
             .claims(claims)
             .subject(email)
             .claim(
+                "session_exp",
+                session.expiresAt().toEpochSecond()
+            )
+            .id(UUID.randomUUID().toString())
+            .claim(
                 "sid",
                 session.sessionId().toString()
             )

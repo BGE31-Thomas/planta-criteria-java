@@ -213,8 +213,8 @@ public class SecurityConfig {
                     HttpMethod.POST,
                     "/api/auth/login",
                     "/api/auth/register",
-                    "/api/auth/password/forgot",
-                    "/api/auth/password/reset"
+                    "/api/auth/forgot-password",
+                    "/api/auth/reset-password"
                 ).permitAll()
 
                 // Vérification du compte
@@ -247,7 +247,7 @@ public class SecurityConfig {
                     "/api/plants/**",
                     "/api/series/**",
                     "/api/observations/**",
-                    "/api/observations-criteres/**",
+                    "/api/observationsCritere/**",
                     "/api/criteres/**",
                     "/api/images/**",
                     "/api/sources/**",

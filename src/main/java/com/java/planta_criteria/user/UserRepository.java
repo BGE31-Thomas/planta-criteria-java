@@ -29,4 +29,14 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
     Optional<Users> findByEmailForUpdate(
         @Param("email") String email
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u
+        FROM Users u
+        WHERE u.resetToken = :resetToken
+        """)
+    Optional<Users> findByResetTokenForUpdate(
+        @Param("resetToken") String resetToken
+    );
 }

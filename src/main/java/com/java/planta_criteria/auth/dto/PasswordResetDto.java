@@ -1,7 +1,15 @@
 package com.java.planta_criteria.auth.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+
 public class PasswordResetDto {
 
+    @NotBlank
+    @Pattern(
+        regexp = "^[A-Za-z0-9_-]{43}$",
+        message = "Le token de réinitialisation est invalide."
+    )
     private String token;
     private String password;
 

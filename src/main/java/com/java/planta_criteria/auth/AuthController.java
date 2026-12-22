@@ -105,7 +105,8 @@ public class AuthController {
         return ResponseEntity.ok(
             Map.of(
                 "message",
-                "Si cette adresse correspond à un compte, un email de réinitialisation a été envoyé."
+                "Si cette adresse correspond à un compte, " +
+                "un email de réinitialisation vous sera envoyé."
             )
         );
     }
