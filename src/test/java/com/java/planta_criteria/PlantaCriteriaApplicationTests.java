@@ -8,6 +8,12 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.security.SecureRandom;
+import java.util.Base64;
+
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
 @SpringBootTest
 @Testcontainers
 class PlantaCriteriaApplicationTests {
@@ -16,6 +22,28 @@ class PlantaCriteriaApplicationTests {
     @ServiceConnection
     static PostgreSQLContainer postgres =
         new PostgreSQLContainer("postgres:17-alpine");
+
+    private static final String TEST_JWT_SECRET =
+        generateJwtSecret();
+
+    private static String generateJwtSecret() {
+
+        byte[] key = new byte[64];
+
+        new SecureRandom().nextBytes(key);
+
+        return Base64.getEncoder().encodeToString(key);
+    }
+
+    @DynamicPropertySource
+    static void configureProperties(
+        DynamicPropertyRegistry registry
+    ) {
+        registry.add(
+            "jwt.secret",
+            () -> TEST_JWT_SECRET
+        );
+    }
 
     @Test
     void contextLoads() {
