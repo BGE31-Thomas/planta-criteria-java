@@ -1,0 +1,48 @@
+name: Backend - Security and Tests
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  schedule:
+    - cron: '0 6 * * 1'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Tests and vulnerability analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Compile and run tests
+        run: mvn -B -ntp clean verify
+
+      - name: Generate CycloneDX SBOM
+        run: mvn -B -ntp cyclonedx:makeAggregateBom
+
+      - name: Scan vulnerabilities with OSV-Scanner
+        run: |
+          docker run --rm \
+            -v "$PWD/target:/src:ro" \
+            ghcr.io/google/osv-scanner:v2.8.0 \
+            scan source -L /src/bom.json
