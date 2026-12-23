@@ -36,14 +36,19 @@ class PlantaCriteriaApplicationTests {
     }
 
     @DynamicPropertySource
-    static void configureProperties(
-        DynamicPropertyRegistry registry
-    ) {
-        registry.add(
-            "jwt.secret",
-            () -> TEST_JWT_SECRET
-        );
-    }
+	static void configureProperties(
+		DynamicPropertyRegistry registry
+	) {
+		registry.add(
+			"jwt.secret",
+			() -> TEST_JWT_SECRET
+		);
+
+		registry.add(
+			"jwt.expiration",
+			() -> 900_000L
+		);
+	}
 
     @Test
     void contextLoads() {
