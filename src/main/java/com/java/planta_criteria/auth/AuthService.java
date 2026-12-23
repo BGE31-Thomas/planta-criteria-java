@@ -7,27 +7,41 @@ import com.java.planta_criteria.auth.dto.RegisterDto;
 import com.java.planta_criteria.email.EmailService;
 import com.java.planta_criteria.security.JwtService;
 import com.java.planta_criteria.security.UserRoles;
+import com.java.planta_criteria.security.ratelimit.RateLimitService;
+import com.java.planta_criteria.security.session.AuthSessionService;
+import com.java.planta_criteria.security.session.SessionGrant;
 import com.java.planta_criteria.user.Users;
+import com.java.planta_criteria.utils.ResetTokenUtils;
 
 import jakarta.transaction.Transactional;
 
+import com.java.planta_criteria.user.CustomUserDetailsService;
 import com.java.planta_criteria.user.UserRepository;
 
-import java.nio.charset.StandardCharsets;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
-import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.Set;
-import java.security.MessageDigest;
 
+import java.util.List;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -37,8 +51,12 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
-
+    private final RateLimitService rateLimitService;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final AuthSessionService authSessionService;
+    private final CustomUserDetailsService userDetailsService;
+    private final PasswordResetRequestService passwordResetRequestService;
+    private final ApplicationEventPublisher eventPublisher;
 
     private String generateVerificationToken() {
 
@@ -55,40 +73,173 @@ public class AuthService {
         JwtService jwtService,
         UserRepository userRepository,
         PasswordEncoder passwordEncoder,
-        EmailService emailService
+        EmailService emailService,
+        RateLimitService rateLimitService,
+        AuthSessionService authSessionService,
+        CustomUserDetailsService userDetailsService,
+        PasswordResetRequestService passwordResetRequestService,
+        ApplicationEventPublisher applicationEventPublisher
     ) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        this.rateLimitService = rateLimitService;
+        this.authSessionService = authSessionService;
+        this.userDetailsService = userDetailsService;
+        this.passwordResetRequestService = passwordResetRequestService;
+        this.eventPublisher = applicationEventPublisher;
     }
 
-    public AuthResponse login(LoginRequest request) {
+    @Transactional
+    public SessionAuthResult login(
+        LoginRequest request,
+        String previousRefreshToken
+    ) {
 
+        String email = request.email().trim();
+
+        // 1. Vérification du Rate Limiting
+        rateLimitService.require(
+            RateLimitService.Rule.LOGIN_ACCOUNT,
+            email.toLowerCase(Locale.ROOT)
+        );
+
+        // 2. Récupération et verrouillage de l'utilisateur
+        Optional<Users> lockedUser =
+            userRepository.findByEmailForUpdate(email.toLowerCase(Locale.ROOT));
+
+        // 3. Authentification par Spring Security
         Authentication authentication =
             authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                    request.email(),
+                    email,
                     request.password()
                 )
             );
 
+        // 4. Récupération de l'utilisateur authentifié
+        Users user = lockedUser
+            .filter(u ->
+                u.getEmail().equals(authentication.getName())
+            )
+            .orElseThrow(() ->
+                new BadCredentialsException(
+                    "Identifiants incorrects."
+                )
+            );
+
+        // 5. Révocation de l'ancienne session du navigateur
+        authSessionService.revokeByRefreshToken(
+            previousRefreshToken
+        );
+
+        // 6. Création d'une nouvelle session
+        SessionGrant session =
+            authSessionService.createSession(
+                user.getId()
+            );
+
+        // 7. Génération du JWT et construction de la réponse
+        return buildSessionResult(user, session);
+    }
+
+    private SessionAuthResult buildSessionResult(
+        Users user,
+        SessionGrant session
+    ) {
+
         UserDetails userDetails =
-            (UserDetails) authentication.getPrincipal();
+            userDetailsService.loadUserByUsername(
+                user.getEmail()
+            );
 
-        Users user =
-            userRepository.findByEmail(request.email())
-                .orElseThrow();
+        @SuppressWarnings("null")
+        List<String> roles = userDetails
+            .getAuthorities()
+            .stream()
+            .map(GrantedAuthority::getAuthority)
+            .map(role -> role.replaceFirst("^ROLE_", ""))
+            .toList();
 
-        String token = jwtService.generateToken(userDetails);
+        Map<String, Object> claims = new HashMap<>();
 
-        return new AuthResponse(
+        claims.put("username", user.getNom());
+        claims.put("roles", roles);
+
+        String token = jwtService.generateToken(
+            user.getEmail(),
+            claims,
+            session
+        );
+
+        AuthResponse response = new AuthResponse(
             token,
             user.getId(),
             user.getEmail(),
-            user.getUsername(),
+            user.getNom(),
             user.getRoles()
+        );
+
+        return new SessionAuthResult(
+            response,
+            session
+        );
+    }
+
+    public Optional<SessionAuthResult> refresh(
+        String refreshToken
+    ) {
+
+        Optional<SessionGrant> rotated =
+            authSessionService.rotate(refreshToken);
+
+        if (rotated.isEmpty()) {
+            return Optional.empty();
+        }
+
+        SessionGrant session = rotated.get();
+
+        Optional<Users> optionalUser =
+            userRepository.findById(
+                Math.toIntExact(session.userId())
+            );
+
+        if (optionalUser.isEmpty()) {
+
+            authSessionService.revokeSession(
+                session.sessionId()
+            );
+
+            return Optional.empty();
+        }
+
+        Users user = optionalUser.get();
+
+        if (
+            !user.isEnabled()
+            || !user.isAccountNonLocked()
+            || !user.isAccountNonExpired()
+            || !user.isCredentialsNonExpired()
+        ) {
+
+            authSessionService.revokeSession(
+                session.sessionId()
+            );
+
+            return Optional.empty();
+        }
+
+        if (!authSessionService.isActive(
+            session.sessionId(),
+            session.userId()
+        )) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            buildSessionResult(user, session)
         );
     }
 
@@ -153,44 +304,54 @@ public class AuthService {
         userRepository.save(user);
     }
 
-    @Transactional
     public void forgotPassword(String email) {
 
-        userRepository.findByEmail(email).ifPresent(user -> {
+        String accountEmail = email
+            .trim()
+            .toLowerCase(Locale.ROOT);
 
-            String token = generateResetToken();
+        rateLimitService.require(
+            RateLimitService.Rule.FORGOT_ACCOUNT,
+            accountEmail
+        );
 
-            user.setResetToken(hashToken(token));
+        try {
 
-            user.setResetTokenExpiration(
-                LocalDateTime.now().plusMinutes(30)
+            passwordResetRequestService.requestReset(accountEmail);
+
+        } catch (TaskRejectedException e) {
+
+            throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Service temporairement indisponible."
             );
-
-            userRepository.save(user);
-
-            emailService.sendPasswordResetEmail(
-                user.getEmail(),
-                token
-            );
-        });
+        }
     }
 
     @Transactional
     public void resetPassword(PasswordResetDto dto) {
 
-        String hashedToken = hashToken(dto.getToken());
+        String hashedToken =
+            ResetTokenUtils.hash(dto.getToken());
 
         Users user = userRepository
-            .findByResetToken(hashedToken)
+            .findByResetTokenForUpdate(hashedToken)
             .orElseThrow(() ->
-                new RuntimeException("Lien de réinitialisation invalide.")
+                new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Lien de réinitialisation invalide ou expiré."
+                )
             );
 
-        if (user.getResetTokenExpiration() == null ||
-            user.getResetTokenExpiration().isBefore(LocalDateTime.now())) {
+        LocalDateTime expiration =
+            user.getResetTokenExpiration();
 
-            throw new RuntimeException(
-                "Le lien de réinitialisation a expiré."
+        if (expiration == null ||
+            !expiration.isAfter(LocalDateTime.now())) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Lien de réinitialisation invalide ou expiré."
             );
         }
 
@@ -202,33 +363,19 @@ public class AuthService {
         user.setResetTokenExpiration(null);
 
         userRepository.save(user);
+
+        authSessionService.revokeAllForUser(user.getId());
+
+        eventPublisher.publishEvent(
+            new PasswordChangedEvent(user.getEmail())
+        );
     }
 
-    private String generateResetToken() {
+    public void logout(String refreshToken) {
 
-        byte[] bytes = new byte[32];
-
-        new SecureRandom().nextBytes(bytes);
-
-        return Base64.getUrlEncoder()
-            .withoutPadding()
-            .encodeToString(bytes);
-    }
-
-    private String hashToken(String token) {
-
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-
-            byte[] hash = digest.digest(
-                token.getBytes(StandardCharsets.UTF_8)
-            );
-
-            return HexFormat.of().formatHex(hash);
-
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        authSessionService.revokeByRefreshToken(
+            refreshToken
+        );
     }
 
 }

@@ -1,97 +1,131 @@
 package com.java.planta_criteria.security;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
-import org.springframework.lang.NonNull;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.java.planta_criteria.user.CustomUserDetailsService;
+import com.java.planta_criteria.security.session.AuthSessionService;
 
 import java.io.IOException;
+import java.util.UUID;
 
 @Component
-public class JwtAuthenticationFilter extends OncePerRequestFilter {
+public class JwtAuthenticationFilter
+        extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final CustomUserDetailsService userDetailsService;
+
+    private final UserDetailsService userDetailsService;
+
+    private final AuthSessionService authSessionService;
 
     public JwtAuthenticationFilter(
         JwtService jwtService,
-        CustomUserDetailsService userDetailsService
+        UserDetailsService userDetailsService,
+        AuthSessionService authSessionService
     ) {
+
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.authSessionService = authSessionService;
     }
 
     @Override
     protected void doFilterInternal(
-        @NonNull HttpServletRequest request,
-        @NonNull HttpServletResponse response,
-        @NonNull FilterChain filterChain
+        HttpServletRequest request,
+        HttpServletResponse response,
+        FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String authorization = request.getHeader("Authorization");
+        String authHeader =
+            request.getHeader(HttpHeaders.AUTHORIZATION);
 
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
+        if (
+            authHeader != null
+            && authHeader.regionMatches(
+                true, 0, "Bearer ", 0, 7
+            )
+            && SecurityContextHolder
+                .getContext()
+                .getAuthentication() == null
+        ) {
 
-        String token = authorization.substring(7);
+            String token = authHeader.substring(7).trim();
 
-        try {
+            try {
 
-            String email = jwtService.extractUsername(token);
+                Claims claims =
+                    jwtService.parseAccessToken(token);
 
-            if (
-                email != null &&
-                SecurityContextHolder.getContext().getAuthentication() == null
-            ) {
+                String email = claims.getSubject();
 
-                UserDetails userDetails =
-                    userDetailsService.loadUserByUsername(email);
+                UUID sessionId = UUID.fromString(
+                    claims.get("sid", String.class)
+                );
 
-                boolean valid = jwtService.isTokenValid(token, userDetails);
+                if (
+                    authSessionService.isActiveForEmail(
+                        sessionId,
+                        email
+                    )
+                ) {
 
+                    UserDetails userDetails =
+                        userDetailsService.loadUserByUsername(email);
 
-                if (valid) {
+                    if (
+                        email.equals(userDetails.getUsername())
+                        && userDetails.isEnabled()
+                        && userDetails.isAccountNonLocked()
+                        && userDetails.isAccountNonExpired()
+                        && userDetails.isCredentialsNonExpired()
+                    ) {
 
-                    UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
+                        UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                            );
+
+                        authentication.setDetails(
+                            new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
                         );
 
-                    authentication.setDetails(
-                        new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-                    );
+                        SecurityContext context =
+                            SecurityContextHolder.createEmptyContext();
 
-                    SecurityContextHolder.getContext()
-                        .setAuthentication(authentication);
+                        context.setAuthentication(authentication);
 
-                    System.out.println(
-                        "AUTHENTICATION SET : " +
-                        SecurityContextHolder.getContext().getAuthentication()
-                    );
+                        SecurityContextHolder.setContext(context);
+                    }
                 }
+
+            } catch (
+                JwtException |
+                IllegalArgumentException |
+                UsernameNotFoundException e
+            ) {
+
+                SecurityContextHolder.clearContext();
+
             }
-
-        } catch (Exception e) {
-
-            System.out.println("JWT ERROR : " + e.getClass().getName());
-            System.out.println("JWT MESSAGE : " + e.getMessage());
-
-            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

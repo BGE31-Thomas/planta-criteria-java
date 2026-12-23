@@ -32,7 +32,7 @@ public class UserAdminController {
      */
     @GetMapping
     public List<UserAdminDto> getAllUsers() {
-        System.out.println("Récupération de tous les utilisateurs1");
+    
         return userAdminService.getAllUsers();
     }
 

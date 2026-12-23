@@ -1,11 +1,14 @@
 package com.java.planta_criteria.image;
 
-
-import net.coobird.thumbnailator.Thumbnails;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.critere.CritereRepository;
@@ -15,11 +18,15 @@ import com.java.planta_criteria.observation_critere.ObservationCritereRepository
 import jakarta.persistence.EntityNotFoundException;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
-import java.util.UUID;
+
+
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 @Transactional
@@ -28,6 +35,8 @@ public class ImageService {
     private final ImageRepository imageRepository;
     private final ObservationCritereRepository observationCritereRepository;
     private final CritereRepository critereRepository;
+    private final ImageStorageService imageStorageService;
+    private static final Logger log = LoggerFactory.getLogger(ImageService.class);
 
     @Value("${app.upload.dir}")
     private String uploadDir;
@@ -35,132 +44,73 @@ public class ImageService {
     public ImageService(
         ObservationCritereRepository observationCritereRepository, 
         CritereRepository critereRepository,
-        ImageRepository imageRepository
+        ImageRepository imageRepository,
+        ImageStorageService imageStorageService
     ) {
         this.observationCritereRepository = observationCritereRepository;
         this.critereRepository = critereRepository;
         this.imageRepository = imageRepository;
+        this.imageStorageService = imageStorageService;
     }
 
-    public Image upload(
+    @Transactional(rollbackFor = IOException.class)
+    public Image uploadPourObservationCritere(
         MultipartFile file,
-        Integer observationCritereId
+        Integer observationCritereId,
+        String userEmail
     ) throws IOException {
-
-        if (file.isEmpty()) {
-            throw new IllegalArgumentException(
-                "Le fichier est vide."
-            );
-        }
-
-        if (
-            file.getContentType() == null
-            || !file.getContentType().startsWith("image/")
-        ) {
-            throw new IllegalArgumentException(
-                "Le fichier doit être une image."
-            );
-        }
 
         ObservationCritere observationCritere =
             observationCritereRepository
-                .findById(observationCritereId)
+                .findByIdAndObservationSerieUserEmail(
+                    observationCritereId,
+                    userEmail
+                )
                 .orElseThrow(() ->
-                    new IllegalArgumentException(
-                        "ObservationCritere introuvable : "
-                        + observationCritereId
+                    new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Critère d'observation introuvable."
                     )
                 );
 
-        Path directory =
-            Paths.get(uploadDir);
-
-        Files.createDirectories(directory);
-
         String filename =
-            UUID.randomUUID() + ".webp";
+            imageStorageService.store(file);
 
-        Path destination =
-            directory.resolve(filename);
-
-        Thumbnails
-            .of(file.getInputStream())
-            .size(250, 250)
-            .outputFormat("webp")
-            .toFile(destination.toFile());
+        registerUploadRollback(filename);
 
         Image image = new Image();
 
         image.setChemin(filename);
+        image.setObservationCritere(observationCritere);
 
-        observationCritere.addImage(image);
-
-        observationCritereRepository.save(
-            observationCritere
-        );
-
-        return image;
+        return imageRepository.save(image);
     }
 
-    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(rollbackFor = IOException.class)
     public Image uploadPourCritere(
-            MultipartFile file,
-            Integer critereId
+        MultipartFile file,
+        Integer critereId
     ) throws IOException {
 
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException(
-                "Le fichier image est vide."
+        Critere critere = critereRepository
+            .findById(critereId)
+            .orElseThrow(() ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Critère introuvable."
+                )
             );
-        }
 
-        // Vérifier que le critère existe
-        Critere critere = critereRepository.findById(critereId)
-            .orElseThrow(() -> new EntityNotFoundException(
-                "Critère introuvable : " + critereId
-            ));
+        String filename =
+            imageStorageService.store(file);
 
-        // Vérifier le type déclaré du fichier
-        String contentType = file.getContentType();
+        registerUploadRollback(filename);
 
-        if (contentType == null ||
-                !contentType.startsWith("image/")) {
-            throw new IllegalArgumentException(
-                "Le fichier fourni n'est pas une image."
-            );
-        }
-
-        // Générer un nom unique pour le fichier
-        String nomFichier = UUID.randomUUID() + ".jpeg";
-        
-        Path repertoire = Paths.get(uploadDir)
-            .toAbsolutePath()
-            .normalize();
-
-        Files.createDirectories(repertoire);
-
-        Path destination = repertoire.resolve(nomFichier)
-            .normalize();
-
-        if (!destination.startsWith(repertoire)) {
-            throw new IllegalArgumentException(
-                "Chemin de fichier invalide."
-            );
-        }
-
-        // Convertir l'image en WebP
-        Thumbnails.of(file.getInputStream())
-            .size(1600, 1600)
-            .outputFormat("jpeg")
-            .toFile(destination.toFile());
-
-        // Créer l'entité Image
         Image image = new Image();
-        image.setChemin(nomFichier);
-        image.setCritere(critere);
 
-        // L'image est associée directement au critère.
-        // observationCritere reste null.
+        image.setChemin(filename);
+        image.setCritere(critere);
 
         return imageRepository.save(image);
     }
@@ -177,40 +127,163 @@ public class ImageService {
             .findAllByCritere_IdOrderByIdAsc(critereId);
     }
 
-    public void supprimerImage(Integer imageId) throws IOException {
-        System.out.println("SUpprimer");
-        // Récupérer l'image
-        Image image = imageRepository.findById(imageId)
-            .orElseThrow(() -> new EntityNotFoundException(
-                "Image introuvable : " + imageId
-            ));
+    @PreAuthorize("hasRole('USER')")
+    @Transactional
+    public void delete(
+        Integer id,
+        Authentication authentication
+    ) {
 
-        // Vérifier que l'image est associée à un critère
-        if (image.getCritere() == null) {
-            throw new IllegalArgumentException(
-                "Cette image n'est pas associée à un critère."
-            );
-        }
+        Image image = findAuthorizedImage(
+            id,
+            authentication,
+            true
+        );
 
-        // Construire le chemin du fichier
-        Path repertoire = Paths.get(uploadDir)
-            .toAbsolutePath()
-            .normalize();
+        String filename = image.getChemin();
 
-        Path fichier = repertoire.resolve(image.getChemin())
-            .normalize();
+        // Vérification du chemin avant suppression
+        imageStorageService.resolveFilename(filename);
 
-        // Vérifier que le fichier appartient bien au répertoire
-        if (!fichier.startsWith(repertoire)) {
-            throw new IllegalArgumentException(
-                "Chemin de fichier invalide."
-            );
-        }
-
-        // Supprimer le fichier physique
-        Files.deleteIfExists(fichier);
-
-        // Supprimer l'enregistrement en base
         imageRepository.delete(image);
+
+        TransactionSynchronizationManager
+            .registerSynchronization(
+                new TransactionSynchronization() {
+
+                    @Override
+                    public void afterCommit() {
+
+                        try {
+                            imageStorageService.delete(
+                                filename
+                            );
+                        } catch (IOException |
+                                RuntimeException e) {
+
+                            log.error(
+                                "Impossible de supprimer le fichier image",
+                                e
+                            );
+                        }
+                    }
+                }
+            );
+    }
+
+    private void registerUploadRollback(String filename) {
+
+        TransactionSynchronizationManager
+            .registerSynchronization(
+                new TransactionSynchronization() {
+
+                    @Override
+                    public void afterCompletion(int status) {
+
+                        if (status == STATUS_ROLLED_BACK) {
+
+                            try {
+                                imageStorageService.delete(
+                                    filename
+                                );
+                            } catch (IOException |
+                                    RuntimeException e) {
+                                log.error(
+                                    "Échec du nettoyage d'une image",
+                                    e
+                                );
+                            }
+                        }
+                    }
+                }
+            );
+    }
+
+    private Image findAuthorizedImage(
+        Integer id,
+        Authentication authentication,
+        boolean modification
+    ) {
+
+        Image image = imageRepository
+            .findById(id)
+            .orElseThrow(() ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Image introuvable."
+                )
+            );
+
+        // Image associée à un critère botanique
+        if (
+            image.getCritere() != null &&
+            image.getObservationCritere() == null
+        ) {
+
+            if (modification) {
+
+                boolean admin = authentication
+                    .getAuthorities()
+                    .stream()
+                    .anyMatch(authority ->
+                        authority.getAuthority()
+                            .equals("ROLE_ADMIN")
+                        ||
+                        authority.getAuthority()
+                            .equals("ROLE_SUPER_ADMIN")
+                    );
+
+                if (!admin) {
+                    throw new AccessDeniedException(
+                        "Action non autorisée."
+                    );
+                }
+            }
+
+            return image;
+        }
+
+        // Image associée à une observation personnelle
+        if (
+            image.getObservationCritere() != null &&
+            image.getCritere() == null
+        ) {
+
+            return imageRepository
+                .findByIdAndObservationCritereObservationSerieUserEmail(
+                    id,
+                    authentication.getName()
+                )
+                .orElseThrow(() ->
+                    new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Image introuvable."
+                    )
+                );
+        }
+
+        // Refus en cas d'association incohérente
+        throw new ResponseStatusException(
+            HttpStatus.NOT_FOUND,
+            "Image introuvable."
+        );
+    }
+
+    @PreAuthorize("hasRole('USER')")
+    @Transactional(readOnly = true)
+    public Path loadAuthorizedImage(
+        Integer id,
+        Authentication authentication
+    ) {
+
+        Image image = findAuthorizedImage(
+            id,
+            authentication,
+            false
+        );
+
+        return imageStorageService.load(
+            image.getChemin()
+        );
     }
 }
