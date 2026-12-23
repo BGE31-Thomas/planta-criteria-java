@@ -58,11 +58,13 @@ public class ObservationService {
     @Transactional
     public ObservationDto createWithCriteresSerie(
         Integer serieId,
-        Integer planteId
+        Integer planteId,
+        String email
     ) {
 
-        Serie serie = serieRepository.findById(
-            Objects.requireNonNull(serieId)
+        Serie serie = serieRepository.findByIdAndUserEmail(
+            Objects.requireNonNull(serieId),
+            Objects.requireNonNull(email)
         ).orElseThrow(() ->
             new SerieNotFoundException(serieId)
         );

@@ -3,7 +3,12 @@ package com.java.planta_criteria.email;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import com.java.planta_criteria.auth.PasswordChangedEvent;
 
 @Service
 public class EmailService {
@@ -55,6 +60,40 @@ public class EmailService {
             link + "\n\n" +
             "Ce lien est valable pendant 30 minutes.\n\n" +
             "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Async("accountMailExecutor")
+    @TransactionalEventListener(
+        phase = TransactionPhase.AFTER_COMMIT
+    )
+    public void onPasswordChanged(PasswordChangedEvent event) {
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setTo(event.email());
+
+        message.setSubject(
+            "Votre mot de passe Planta Criteria a été modifié"
+        );
+
+        message.setText(
+            """
+            Bonjour,
+
+            Le mot de passe de votre compte Planta Criteria a été modifié.
+
+            Par mesure de sécurité, toutes vos sessions précédentes
+            ont été invalidées.
+
+            Si vous n'êtes pas à l'origine de cette modification,
+            demandez immédiatement une nouvelle réinitialisation
+            de votre mot de passe.
+
+            L'équipe Planta Criteria
+            """
         );
 
         mailSender.send(message);

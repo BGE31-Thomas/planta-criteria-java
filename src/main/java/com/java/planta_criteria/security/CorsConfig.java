@@ -1,43 +1,65 @@
 package com.java.planta_criteria.security;
 
-import java.util.List;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
 import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.List;
 
 @Configuration
 public class CorsConfig {
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
 
-        CorsConfiguration configuration = new CorsConfiguration();
+    @Bean
+    public UrlBasedCorsConfigurationSource corsConfigurationSource() {
+
+        CorsConfiguration configuration =
+            new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-            List.of("http://localhost:4200")
+            List.of(frontendUrl)
         );
 
         configuration.setAllowedMethods(
-            List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+            List.of(
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "OPTIONS"
+            )
         );
 
         configuration.setAllowedHeaders(
-            List.of("Authorization", "Content-Type", "Accept")
-        );
-
-        configuration.setExposedHeaders(
-            List.of("Authorization")
+            List.of(
+                "Authorization",
+                "Content-Type",
+                "Accept"
+            )
         );
 
         configuration.setAllowCredentials(false);
 
+        configuration.setMaxAge(3600L);
+
+        configuration.setExposedHeaders(
+            List.of("Retry-After")
+        );
+
         UrlBasedCorsConfigurationSource source =
             new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration(
+            "/api/**",
+            configuration
+        );
 
         return source;
     }

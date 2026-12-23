@@ -1,0 +1,251 @@
+package com.java.planta_criteria.security.ratelimit;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+import static com.java.planta_criteria.security.ratelimit.RateLimitService.Rule.*;
+
+@Component
+public class RateLimitFilter extends OncePerRequestFilter {
+
+    private final RateLimitService rateLimitService;
+
+    private static final PathPatternRequestMatcher.Builder PATHS =
+        PathPatternRequestMatcher.withDefaults();
+
+    private static final RequestMatcher API =
+        PATHS.matcher("/api/**");
+
+    private static final RequestMatcher LOGIN =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/login"
+        );
+
+    private static final RequestMatcher REGISTER =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/register"
+        );
+
+    private static final RequestMatcher FORGOT =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/password/forgot"
+        );
+
+    private static final RequestMatcher RESET =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/password/reset"
+        );
+
+    private static final RequestMatcher VERIFY =
+        PATHS.matcher("/api/auth/verify");
+
+    private static final RequestMatcher SEARCH =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/plants/search"
+        );
+
+    private static final RequestMatcher UPLOAD =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/images/upload/**"
+        );
+
+    private static final RequestMatcher REFRESH =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/refresh"
+        );
+
+    private static final RequestMatcher LOGOUT =
+        PATHS.matcher(
+            HttpMethod.POST,
+            "/api/auth/logout"
+        );
+
+    public RateLimitFilter(
+        RateLimitService rateLimitService
+    ) {
+        this.rateLimitService = rateLimitService;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(
+        HttpServletRequest request
+    ) {
+
+        return !API.matches(request)
+            || HttpMethod.OPTIONS.matches(
+                request.getMethod()
+            );
+    }
+
+    @Override
+    protected void doFilterInternal(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        FilterChain filterChain
+    ) throws ServletException, IOException {
+
+        String ip = request.getRemoteAddr();
+
+        // Limite générale par adresse IP
+        long retryAfter = rateLimitService.consume(
+            API_IP,
+            ip
+        );
+
+        if (retryAfter > 0) {
+            reject(response, retryAfter);
+            return;
+        }
+
+        // Limites spécifiques aux routes publiques
+        RateLimitService.Rule publicRule =
+            findPublicRule(request);
+
+        if (publicRule != null) {
+
+            retryAfter = rateLimitService.consume(
+                publicRule,
+                ip
+            );
+
+            if (retryAfter > 0) {
+                reject(response, retryAfter);
+                return;
+            }
+
+        } else {
+
+            Authentication authentication =
+                SecurityContextHolder
+                    .getContext()
+                    .getAuthentication();
+
+            if (
+                authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof
+                    AnonymousAuthenticationToken)
+            ) {
+
+                String email = authentication.getName();
+
+                retryAfter = rateLimitService.consume(
+                    API_USER,
+                    email
+                );
+
+                if (retryAfter > 0) {
+                    reject(response, retryAfter);
+                    return;
+                }
+
+                if (SEARCH.matches(request)) {
+
+                    retryAfter = rateLimitService.consume(
+                        SEARCH_USER,
+                        email
+                    );
+
+                } else if (UPLOAD.matches(request)) {
+
+                    retryAfter = rateLimitService.consume(
+                        UPLOAD_USER,
+                        email
+                    );
+                }
+
+                if (retryAfter > 0) {
+                    reject(response, retryAfter);
+                    return;
+                }
+            }
+        }
+
+        filterChain.doFilter(request, response);
+    }
+
+    private RateLimitService.Rule findPublicRule(
+        HttpServletRequest request
+    ) {
+
+        if (LOGIN.matches(request)) {
+            return LOGIN_IP;
+        }
+
+        if (REGISTER.matches(request)) {
+            return REGISTER_IP;
+        }
+
+        if (FORGOT.matches(request)) {
+            return FORGOT_IP;
+        }
+
+        if (RESET.matches(request)) {
+            return RESET_IP;
+        }
+
+        if (VERIFY.matches(request)) {
+            return VERIFY_IP;
+        }
+
+        if (REFRESH.matches(request)) {
+            return REFRESH_IP;
+        }
+
+        if (LOGOUT.matches(request)) {
+            return LOGOUT_IP;
+        }
+
+        return null;
+    }
+
+    private void reject(
+        HttpServletResponse response,
+        long retryAfter
+    ) throws IOException {
+
+        response.setStatus(429);
+
+        response.setContentType(
+            "application/json;charset=UTF-8"
+        );
+
+        response.setHeader(
+            HttpHeaders.RETRY_AFTER,
+            Long.toString(retryAfter)
+        );
+
+        response.setHeader(
+            HttpHeaders.CACHE_CONTROL,
+            "no-store"
+        );
+
+        response.getWriter().write("""
+            {
+                "status": 429,
+                "message": "Trop de requêtes. Veuillez réessayer ultérieurement."
+            }
+            """);
+    }
+}

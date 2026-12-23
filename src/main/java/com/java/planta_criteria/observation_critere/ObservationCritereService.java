@@ -1,6 +1,5 @@
 package com.java.planta_criteria.observation_critere;
 
-import com.google.common.hash.Hashing;
 import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.critere.CritereNotFoundException;
 import com.java.planta_criteria.critere.CritereRepository;
@@ -16,10 +15,10 @@ import com.java.planta_criteria.statut.Statut;
 import com.java.planta_criteria.statut.StatutNotFoundException;
 import com.java.planta_criteria.statut.StatutRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.nio.charset.StandardCharsets;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Objects;
 
@@ -27,93 +26,122 @@ import java.util.Objects;
 @Transactional(readOnly = true)
 public class ObservationCritereService {
 
-    private final ObservationCritereRepository repository;
     private final ObservationCritereMapper mapper;
     private final CritereRepository critereRepository;
     private final StatutRepository statutRepository;
     private final ObservationRepository observationRepository;
+    private final ObservationCritereRepository observationCritereRepository;
 
     public ObservationCritereService(
-        ObservationCritereRepository repository,
         ObservationCritereMapper mapper,
         CritereRepository critereRepository,
         StatutRepository statutRepository,
-        ObservationRepository observationRepository
+        ObservationRepository observationRepository,
+        ObservationCritereRepository observationCritereRepository
     ) {
-        this.repository = repository;
         this.mapper = mapper;
         this.critereRepository = critereRepository;
         this.statutRepository = statutRepository;
         this.observationRepository = observationRepository;
+        this.observationCritereRepository = observationCritereRepository;
     }
 
 
     @Transactional
-    public ObservationCritereDto create(ObservationCritereCreateDto dto) {
+    public ObservationCritereDto create(
+        ObservationCritereCreateDto dto,
+        String userEmail
+    ) {
 
-        Critere critere = critereRepository.findById(Objects.requireNonNull(
-            dto.critere_id(),
-            "L'identifiant du critère ne peut pas être null"
-        ))
+        Observation observation = observationRepository
+            .findByIdAndSerieUserEmail(
+                dto.observation_id(),
+                userEmail
+            )
             .orElseThrow(() ->
-                new CritereNotFoundException(dto.critere_id())
+                new ObservationNotFoundException(
+                    dto.observation_id()
+                )
             );
 
-        Statut statut = statutRepository.findById(Objects.requireNonNull(
-            dto.statut_id(),
-            "L'identifiant du statut ne peut pas être null"
-        ))
+        Critere critere = critereRepository
+            .findById(dto.critere_id())
             .orElseThrow(() ->
-                new StatutNotFoundException(dto.statut_id()
-            ));
-
-        Observation observation = observationRepository.findById(Objects.requireNonNull(
-            dto.observation_id(),
-            "L'identifiant de l'observation ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new ObservationNotFoundException(dto.observation_id())
+                new CritereNotFoundException(
+                    dto.critere_id()
+                )
             );
 
-        ObservationCritere observationCritere = new ObservationCritere();
+        // Vérification de la cohérence botanique
+        if (!Objects.equals(
+            observation.getPlante().getCdNom(),
+            critere.getPlante().getCdNom()
+        )) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le critère ne correspond pas à la plante observée."
+            );
+        }
+
+        Statut statut = statutRepository
+            .findById(dto.statut_id())
+            .orElseThrow(() ->
+                new StatutNotFoundException(
+                    dto.statut_id()
+                )
+            );
+
+        ObservationCritere observationCritere =
+            new ObservationCritere();
+
+        observationCritere.setObservation(observation);
         observationCritere.setCritere(critere);
         observationCritere.setStatut(statut);
-        observationCritere.setObservation(observation);
-      
+
         ObservationCritere saved =
-            repository.save(observationCritere);
+            observationCritereRepository.save(
+                observationCritere
+            );
 
         return mapper.toSearchDto(saved);
     }
 
-    @SuppressWarnings("null")
     @Transactional
-    public ObservationCritereDto update(Integer idObsCritere, String slug, Integer idStatut) {
+    public ObservationCritereDto update(ObservationCritereCreateDto dto, String userEmail) {
 
-        if(slug.equals(Hashing.sha256().hashString(idObsCritere.toString(), StandardCharsets.UTF_8).toString())== false){
-            throw new IllegalArgumentException("Le slug fourni est incorrect");
-        }
-        Statut statut = statutRepository.findById(Objects.requireNonNull(
-            idStatut,
-            "L'identifiant du statut ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new StatutNotFoundException(idStatut
-            ));
+        ObservationCritere observationCritere =
+        findOwnedObservationCritere(
+            dto.observation_id(),
+            userEmail
+        );
 
-        ObservationCritere observationCritere = repository.findById(Objects.requireNonNull(
-            idObsCritere,
-            "L'identifiant de l'observation du critère ne peut pas être null"
-        ))
+        Statut statut = statutRepository
+            .findById(dto.statut_id())
             .orElseThrow(() ->
-                new ObservationCritereNotFoundException(idObsCritere)
+                new StatutNotFoundException(dto.statut_id())
             );
 
         observationCritere.setStatut(statut);
-      
+
         ObservationCritere saved =
-            repository.save(observationCritere);
+            observationCritereRepository.save(
+                observationCritere
+            );
 
         return mapper.toSearchDto(saved);
+    }
+
+    private ObservationCritere findOwnedObservationCritere(
+        Integer id,
+        String userEmail
+    ) {
+        return observationCritereRepository
+            .findByIdAndObservationSerieUserEmail(
+                id,
+                userEmail
+            )
+            .orElseThrow(() ->
+                new ObservationCritereNotFoundException(id)
+            );
     }
 }

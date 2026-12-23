@@ -1,7 +1,6 @@
 package com.java.planta_criteria.serie;
 
 import com.java.planta_criteria.serie.dto.SerieSearchDto;
-import com.java.planta_criteria.serie.dto.SerieSummaryDto;
 import com.java.planta_criteria.serie.dto.SerieDto;
 import com.java.planta_criteria.serie.dto.SerieObservationCreateDto;
 import com.java.planta_criteria.serie.dto.SerieObservationDto;
@@ -26,9 +25,14 @@ public class SerieController {
     @PreAuthorize("hasRole('USER')")
     public SerieDto findById(
         @PathVariable Integer id,
-        @PathVariable String slug
+        @PathVariable String slug,
+        Authentication authentication
     ) {
-        return serieService.findById(id, slug);
+        return serieService.findById(
+            id,
+            slug,
+            authentication.getName()
+        );
     }
 
     @PostMapping("/observation")
@@ -40,15 +44,6 @@ public class SerieController {
         String email = authentication.getName();
 
         return serieService.createWithObservation(dto, email);
-    }
-
-    @PutMapping("/{id}/{slug}")
-    public SerieSearchDto update(
-        @PathVariable Integer id,
-        @PathVariable String slug,
-        @RequestBody SerieSummaryDto dto
-    ) {
-        return serieService.update(id, dto, slug);
     }
 
     @GetMapping("/user")
