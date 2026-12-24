@@ -137,8 +137,9 @@ public class JwtAuthenticationFilter
 
                 } else {
 
-                    securityAuditService.invalidJwt(
-                        e.getClass().getSimpleName()
+                   securityAuditService.invalidJwt(
+                        e.getClass().getSimpleName(),
+                        request.getRemoteAddr()
                     );
                 }
             }

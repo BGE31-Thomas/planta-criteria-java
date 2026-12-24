@@ -196,7 +196,11 @@ public class SecurityConfig {
                     (request, response, accessDeniedException) -> {
 
                         securityAuditService.accessDenied(
-                            accessDeniedException.getClass().getSimpleName()
+                            accessDeniedException
+                                .getClass()
+                                .getSimpleName(),
+
+                            request.getRemoteAddr()
                         );
 
                         response.setStatus(

@@ -119,7 +119,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         );
 
         if (retryAfter > 0) {
-            reject(response, retryAfter, API_IP);
+            reject(response, retryAfter, API_IP, ip);
             return;
         }
 
@@ -135,7 +135,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             );
 
             if (retryAfter > 0) {
-                reject(response, retryAfter, publicRule);
+                reject(response, retryAfter, publicRule, ip);
                 return;
             }
 
@@ -162,7 +162,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 );
 
                 if (retryAfter > 0) {
-                    reject(response, retryAfter, API_USER);
+                    reject(response, retryAfter, API_USER, ip);
                     return;
                 }
 
@@ -186,7 +186,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     );
 
                     if (retryAfter > 0) {
-                        reject(response, retryAfter, userRule);
+                        reject(response, retryAfter, userRule, ip);
                         return;
                     }
                 }
@@ -234,10 +234,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private void reject(
         HttpServletResponse response,
         long retryAfter,
-        RateLimitService.Rule rule
+        RateLimitService.Rule rule,
+        String ip
     ) throws IOException {
 
-        securityAuditService.rateLimitExceeded(rule.name());
+        securityAuditService.rateLimitExceeded(
+            rule.name(),
+            ip
+        );
 
         response.setStatus(429);
 

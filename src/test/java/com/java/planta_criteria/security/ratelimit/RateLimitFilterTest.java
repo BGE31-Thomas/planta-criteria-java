@@ -1,7 +1,6 @@
 package com.java.planta_criteria.security.ratelimit;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -10,7 +9,8 @@ import com.java.planta_criteria.security.audit.SecurityAuditService;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.verify;
-
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 
 class RateLimitFilterTest {
@@ -63,7 +63,10 @@ class RateLimitFilterTest {
                 assertEquals(429, response.getStatus());
 
                 verify(securityAuditService)
-                    .rateLimitExceeded("LOGIN_IP");
+                    .rateLimitExceeded(
+                        eq("LOGIN_IP"),
+                        anyString()
+                    );
 
                 assertNotNull(
                     response.getHeader("Retry-After")

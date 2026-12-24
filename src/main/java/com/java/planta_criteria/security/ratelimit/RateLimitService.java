@@ -102,7 +102,7 @@ public class RateLimitService {
         );
     }
 
-    public void require(
+   public void require(
         Rule rule,
         String identity
     ) {
@@ -112,7 +112,8 @@ public class RateLimitService {
         if (retryAfter > 0) {
 
             throw new RateLimitExceededException(
-                retryAfter
+                retryAfter,
+                rule
             );
         }
     }
