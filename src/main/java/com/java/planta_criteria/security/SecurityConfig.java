@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -32,6 +33,7 @@ import com.java.planta_criteria.user.CustomUserDetailsService;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.java.planta_criteria.security.audit.SecurityAuditService;
 import com.java.planta_criteria.security.ratelimit.RateLimitFilter;
 
 @Configuration
@@ -72,10 +74,18 @@ public class SecurityConfig {
      * Gestionnaire d'authentification.
      */
     @Bean
-    AuthenticationManager authenticationManager(
-        AuthenticationProvider authenticationProvider
+    public AuthenticationManager authenticationManager(
+        AuthenticationProvider authenticationProvider,
+        AuthenticationEventPublisher eventPublisher
     ) {
-        return new ProviderManager(authenticationProvider);
+        ProviderManager providerManager =
+            new ProviderManager(authenticationProvider);
+
+        providerManager.setAuthenticationEventPublisher(
+            eventPublisher
+        );
+
+        return providerManager;
     }
 
     /**
@@ -88,7 +98,8 @@ public class SecurityConfig {
         RateLimitFilter rateLimitFilter,
         @Qualifier("corsConfigurationSource")
         CorsConfigurationSource corsConfigurationSource,
-        CookieCsrfTokenRepository csrfTokenRepository
+        CookieCsrfTokenRepository csrfTokenRepository,
+        SecurityAuditService securityAuditService
         
     ) throws Exception {
 
@@ -149,10 +160,15 @@ public class SecurityConfig {
             )
 
             // Gestion des erreurs
+            // Gestion des erreurs
             .exceptionHandling(exception -> exception
 
                 .authenticationEntryPoint(
                     (request, response, authException) -> {
+
+                        securityAuditService.authenticationRequired(
+                            authException.getClass().getSimpleName()
+                        );
 
                         response.setStatus(
                             HttpServletResponse.SC_UNAUTHORIZED
@@ -178,6 +194,10 @@ public class SecurityConfig {
 
                 .accessDeniedHandler(
                     (request, response, accessDeniedException) -> {
+
+                        securityAuditService.accessDenied(
+                            accessDeniedException.getClass().getSimpleName()
+                        );
 
                         response.setStatus(
                             HttpServletResponse.SC_FORBIDDEN

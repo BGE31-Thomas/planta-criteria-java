@@ -1,6 +1,7 @@
 package com.java.planta_criteria.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 
 import jakarta.servlet.FilterChain;
@@ -19,6 +20,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.java.planta_criteria.security.audit.SecurityAuditService;
 import com.java.planta_criteria.security.session.AuthSessionService;
 
 import java.io.IOException;
@@ -34,15 +36,19 @@ public class JwtAuthenticationFilter
 
     private final AuthSessionService authSessionService;
 
+    private final SecurityAuditService securityAuditService;
+
     public JwtAuthenticationFilter(
         JwtService jwtService,
         UserDetailsService userDetailsService,
-        AuthSessionService authSessionService
+        AuthSessionService authSessionService,
+        SecurityAuditService securityAuditService
     ) {
 
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.authSessionService = authSessionService;
+        this.securityAuditService = securityAuditService;
     }
 
     @Override
@@ -125,6 +131,16 @@ public class JwtAuthenticationFilter
 
                 SecurityContextHolder.clearContext();
 
+                if (e instanceof ExpiredJwtException) {
+
+                    securityAuditService.expiredJwt();
+
+                } else {
+
+                    securityAuditService.invalidJwt(
+                        e.getClass().getSimpleName()
+                    );
+                }
             }
         }
 

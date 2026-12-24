@@ -15,6 +15,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.java.planta_criteria.security.audit.SecurityAuditService;
+
 import java.io.IOException;
 
 import static com.java.planta_criteria.security.ratelimit.RateLimitService.Rule.*;
@@ -23,6 +25,7 @@ import static com.java.planta_criteria.security.ratelimit.RateLimitService.Rule.
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private final RateLimitService rateLimitService;
+    private final SecurityAuditService securityAuditService;
 
     private static final PathPatternRequestMatcher.Builder PATHS =
         PathPatternRequestMatcher.withDefaults();
@@ -82,9 +85,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         );
 
     public RateLimitFilter(
-        RateLimitService rateLimitService
+        RateLimitService rateLimitService,
+        SecurityAuditService securityAuditService
     ) {
         this.rateLimitService = rateLimitService;
+        this.securityAuditService = securityAuditService;
     }
 
     @Override
@@ -114,7 +119,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         );
 
         if (retryAfter > 0) {
-            reject(response, retryAfter);
+            reject(response, retryAfter, API_IP);
             return;
         }
 
@@ -130,7 +135,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             );
 
             if (retryAfter > 0) {
-                reject(response, retryAfter);
+                reject(response, retryAfter, publicRule);
                 return;
             }
 
@@ -150,34 +155,40 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
                 String email = authentication.getName();
 
+                // Limite générale par utilisateur
                 retryAfter = rateLimitService.consume(
                     API_USER,
                     email
                 );
 
                 if (retryAfter > 0) {
-                    reject(response, retryAfter);
+                    reject(response, retryAfter, API_USER);
                     return;
                 }
+
+                // Limites spécifiques aux utilisateurs
+                RateLimitService.Rule userRule = null;
 
                 if (SEARCH.matches(request)) {
 
-                    retryAfter = rateLimitService.consume(
-                        SEARCH_USER,
-                        email
-                    );
+                    userRule = SEARCH_USER;
 
                 } else if (UPLOAD.matches(request)) {
 
-                    retryAfter = rateLimitService.consume(
-                        UPLOAD_USER,
-                        email
-                    );
+                    userRule = UPLOAD_USER;
                 }
 
-                if (retryAfter > 0) {
-                    reject(response, retryAfter);
-                    return;
+                if (userRule != null) {
+
+                    retryAfter = rateLimitService.consume(
+                        userRule,
+                        email
+                    );
+
+                    if (retryAfter > 0) {
+                        reject(response, retryAfter, userRule);
+                        return;
+                    }
                 }
             }
         }
@@ -222,8 +233,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private void reject(
         HttpServletResponse response,
-        long retryAfter
+        long retryAfter,
+        RateLimitService.Rule rule
     ) throws IOException {
+
+        securityAuditService.rateLimitExceeded(rule.name());
 
         response.setStatus(429);
 

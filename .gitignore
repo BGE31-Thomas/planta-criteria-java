@@ -33,3 +33,7 @@ build/
 ### VS Code ###
 .vscode/
 src/main/resources/application.yaml
+
+# Journaux applicatifs et de sécurité
+/logs/
+*.log
