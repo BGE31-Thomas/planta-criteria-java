@@ -3,6 +3,8 @@ package com.java.planta_criteria.security.audit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.java.planta_criteria.security.audit.SecurityAlertService.RequestEvent;
 
@@ -95,6 +97,43 @@ public class SecurityAuditService {
         securityAlertService.suspiciousRequest(
             RequestEvent.RATE_LIMIT_EXCEEDED,
             ip
+        );
+    }
+
+    @TransactionalEventListener(
+        phase = TransactionPhase.AFTER_COMMIT
+    )
+    public void adminRoleChanged(
+        AdminRoleChangedEvent event
+    ) {
+
+        LOGGER.warn(
+            "event=ADMIN_ROLE_CHANGED "
+            + "actorId={} targetId={} "
+            + "previousRoles={} newRoles={} "
+            + "result=SUCCESS",
+
+            event.actorId(),
+            event.targetId(),
+            event.previousRoles(),
+            event.newRoles()
+        );
+    }
+
+    public void adminRoleChangeRejected(
+        Integer actorId,
+        Integer targetId,
+        String reason
+    ) {
+
+        LOGGER.warn(
+            "event=ADMIN_ROLE_CHANGE_REJECTED "
+            + "actorId={} targetId={} "
+            + "reason={} result=DENIED",
+
+            actorId,
+            targetId,
+            reason
         );
     }
 }
