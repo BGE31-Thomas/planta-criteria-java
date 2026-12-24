@@ -255,4 +255,35 @@ class SecurityAlertServiceTest {
             )
         );
     }
+
+    @Test
+    void tousLesTypesEvenementsDoiventDeclencherUneAlerte() {
+
+        for (RequestEvent event : RequestEvent.values()) {
+
+            for (int i = 0; i < 9; i++) {
+
+                assertFalse(
+                    service.suspiciousRequest(
+                        event,
+                        "127.0.0.1"
+                    )
+                );
+            }
+
+            assertTrue(
+                service.suspiciousRequest(
+                    event,
+                    "127.0.0.1"
+                )
+            );
+
+            assertFalse(
+                service.suspiciousRequest(
+                    event,
+                    "127.0.0.1"
+                )
+            );
+        }
+    }
 }
