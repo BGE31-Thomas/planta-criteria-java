@@ -2,11 +2,16 @@ package com.java.planta_criteria.security.audit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.java.planta_criteria.security.audit.SecurityAlertService.RequestEvent;
 
@@ -285,5 +290,50 @@ class SecurityAlertServiceTest {
                 )
             );
         }
+    }
+
+    @Test
+    void seuilAuthentificationDoitPublierUneNotification() {
+
+        ApplicationEventPublisher publisher =
+            mock(ApplicationEventPublisher.class);
+
+        service = new SecurityAlertService(
+            5,
+            15,
+            Duration.ofMinutes(10),
+            10,
+            Duration.ofMinutes(5),
+            ticker::get,
+            publisher
+        );
+
+        for (int i = 0; i < 4; i++) {
+
+            service.authenticationFailure(
+                "test@example.com"
+            );
+        }
+
+        verifyNoInteractions(publisher);
+
+        // Cinquième échec
+        assertTrue(
+            service.authenticationFailure(
+                "test@example.com"
+            )
+        );
+
+        // Sixième échec : aucune nouvelle notification
+        assertFalse(
+            service.authenticationFailure(
+                "test@example.com"
+            )
+        );
+
+        verify(publisher, times(1)).publishEvent(
+            SecurityNotificationEvent
+                .AUTHENTICATION_FAILURE_ACCOUNT
+        );
     }
 }

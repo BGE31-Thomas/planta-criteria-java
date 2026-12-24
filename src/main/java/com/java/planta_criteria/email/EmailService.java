@@ -98,4 +98,40 @@ public class EmailService {
 
         mailSender.send(message);
     }
+
+    public void sendSecurityAlertEmail(
+        String email,
+        String description
+    ) {
+
+        SimpleMailMessage message =
+            new SimpleMailMessage();
+
+        message.setTo(email);
+
+        message.setSubject(
+            "[Planta Criteria] Alerte de sécurité"
+        );
+
+        message.setText("""
+            Bonjour,
+
+            Un événement de sécurité a été détecté
+            sur Planta Criteria.
+
+            Événement :
+            %s
+
+            Veuillez consulter les journaux de sécurité
+            de l'application pour obtenir davantage
+            d'informations.
+
+            Cette notification ne signifie pas
+            nécessairement qu'une intrusion a eu lieu.
+
+            L'équipe Planta Criteria
+            """.formatted(description));
+
+        mailSender.send(message);
+    }
 }

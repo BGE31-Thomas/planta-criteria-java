@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -20,6 +21,8 @@ public class SecurityAlertService {
 
     private static final Logger LOGGER =
         LoggerFactory.getLogger("SECURITY_AUDIT");
+
+    private final ApplicationEventPublisher eventPublisher;
 
     private enum Scope {
         ACCOUNT,
@@ -56,6 +59,7 @@ public class SecurityAlertService {
 
     @Autowired
     public SecurityAlertService(
+
         @Value("${app.security.alert.account-threshold:5}")
         int accountThreshold,
 
@@ -69,7 +73,9 @@ public class SecurityAlertService {
         int requestThreshold,
 
         @Value("${app.security.alert.request-window-minutes:5}")
-        long requestWindowMinutes
+        long requestWindowMinutes,
+
+        ApplicationEventPublisher eventPublisher
     ) {
         this(
             accountThreshold,
@@ -77,23 +83,43 @@ public class SecurityAlertService {
             Duration.ofMinutes(windowMinutes),
             requestThreshold,
             Duration.ofMinutes(requestWindowMinutes),
-            Ticker.systemTicker()
+            Ticker.systemTicker(),
+            eventPublisher
         );
     }
 
    SecurityAlertService(
+            int accountThreshold,
+            int ipThreshold,
+            Duration window,
+            Ticker ticker
+        ) {
+            this(
+                accountThreshold,
+                ipThreshold,
+                window,
+                10,
+                Duration.ofMinutes(5),
+                ticker
+            );
+        }
+
+        SecurityAlertService(
         int accountThreshold,
         int ipThreshold,
         Duration window,
+        int requestThreshold,
+        Duration requestWindow,
         Ticker ticker
     ) {
         this(
             accountThreshold,
             ipThreshold,
             window,
-            10,
-            Duration.ofMinutes(5),
-            ticker
+            requestThreshold,
+            requestWindow,
+            ticker,
+            event -> {}
         );
     }
 
@@ -103,7 +129,8 @@ public class SecurityAlertService {
         Duration window,
         int requestThreshold,
         Duration requestWindow,
-        Ticker ticker
+        Ticker ticker,
+        ApplicationEventPublisher eventPublisher
     ) {
 
         if (
@@ -119,6 +146,8 @@ public class SecurityAlertService {
                 "Configuration des alertes de sécurité invalide."
             );
         }
+
+        this.eventPublisher = eventPublisher;
 
         this.accountThreshold = accountThreshold;
         this.ipThreshold = ipThreshold;
@@ -213,6 +242,17 @@ public class SecurityAlertService {
             window.toSeconds()
         );
 
+        eventPublisher.publishEvent(
+
+            scope == Scope.ACCOUNT
+
+                ? SecurityNotificationEvent
+                    .AUTHENTICATION_FAILURE_ACCOUNT
+
+                : SecurityNotificationEvent
+                    .AUTHENTICATION_FAILURE_IP
+        );
+
         return true;
     }
 
@@ -258,6 +298,21 @@ public class SecurityAlertService {
             requestThreshold,
             requestWindow.toSeconds()
         );
+
+        SecurityNotificationEvent notification =
+            switch (event) {
+
+                case JWT_INVALID ->
+                    SecurityNotificationEvent.JWT_INVALID;
+
+                case ACCESS_DENIED ->
+                    SecurityNotificationEvent.ACCESS_DENIED;
+
+                case RATE_LIMIT_EXCEEDED ->
+                    SecurityNotificationEvent.RATE_LIMIT_EXCEEDED;
+            };
+
+        eventPublisher.publishEvent(notification);
 
         return true;
     }

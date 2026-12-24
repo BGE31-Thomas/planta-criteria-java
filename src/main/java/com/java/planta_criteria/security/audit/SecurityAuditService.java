@@ -2,6 +2,7 @@ package com.java.planta_criteria.security.audit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -16,10 +17,14 @@ public class SecurityAuditService {
 
     private final SecurityAlertService securityAlertService;
 
+    private final ApplicationEventPublisher eventPublisher;
+
     public SecurityAuditService(
-        SecurityAlertService securityAlertService
+        SecurityAlertService securityAlertService,
+        ApplicationEventPublisher eventPublisher
     ) {
         this.securityAlertService = securityAlertService;
+        this.eventPublisher = eventPublisher;
     }
 
     public void authenticationRequired(String reason) {
@@ -118,6 +123,24 @@ public class SecurityAuditService {
             event.previousRoles(),
             event.newRoles()
         );
+
+        boolean wasAdmin =
+            event.previousRoles().contains("ADMIN");
+
+        boolean isAdmin =
+            event.newRoles().contains("ADMIN");
+
+        if (wasAdmin != isAdmin) {
+
+            eventPublisher.publishEvent(
+
+                isAdmin
+
+                    ? SecurityNotificationEvent.ADMIN_ROLE_GRANTED
+
+                    : SecurityNotificationEvent.ADMIN_ROLE_REVOKED
+            );
+        }
     }
 
     public void adminRoleChangeRejected(
@@ -135,5 +158,12 @@ public class SecurityAuditService {
             targetId,
             reason
         );
+
+        if ("SUPER_ADMIN_PROTECTED".equals(reason)) {
+
+            eventPublisher.publishEvent(
+                SecurityNotificationEvent.SUPER_ADMIN_PROTECTED
+            );
+        }
     }
 }
