@@ -52,7 +52,7 @@ class AdminRoleAuditIntegrationTest {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres =
-        new PostgreSQLContainer("postgres:17-alpine");
+        new PostgreSQLContainer("postgres:18-alpine");
 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
