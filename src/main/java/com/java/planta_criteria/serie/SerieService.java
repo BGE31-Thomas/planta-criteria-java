@@ -13,7 +13,6 @@ import com.java.planta_criteria.user.UserRepository;
 import com.java.planta_criteria.user.Users;
 import com.java.planta_criteria.utils.SlugUtils;
 
-import jakarta.persistence.EntityNotFoundException;
 
 import java.util.List;
 import java.util.Objects;
@@ -150,7 +149,7 @@ public class SerieService {
             serieId,
             userEmail
         ).orElseThrow(() ->
-            new EntityNotFoundException("Collection introuvable")
+            new SerieNotFoundException(serieId)
         );
 
         // Vérifier si la plante est déjà présente

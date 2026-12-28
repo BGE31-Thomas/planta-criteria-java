@@ -4,6 +4,8 @@ import com.java.planta_criteria.observation.dto.ObservationCreateDto;
 import com.java.planta_criteria.observation.dto.ObservationDto;
 import com.java.planta_criteria.serie.SerieService;
 
+import jakarta.validation.Valid;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -16,18 +18,14 @@ public class ObservationController {
     private final SerieService serieService;
 
     public ObservationController(
-        ObservationService observationService,
         SerieService serieService
     ) {
         this.serieService = serieService;
-
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('USER')")
     public ObservationDto addObservation(
-       
-        @RequestBody ObservationCreateDto dto,
+        @Valid @RequestBody ObservationCreateDto dto,
         Authentication authentication
     ) {
         return serieService.addObservation(
@@ -36,6 +34,4 @@ public class ObservationController {
             authentication.getName()
         );
     }
-
-   
 }

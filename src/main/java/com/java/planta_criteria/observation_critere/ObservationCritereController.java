@@ -3,6 +3,8 @@ package com.java.planta_criteria.observation_critere;
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereCreateDto;
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereDto;
 
+import jakarta.validation.Valid;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -22,19 +24,23 @@ public class ObservationCritereController {
 
     @PostMapping
     public ObservationCritereDto create(
-        @RequestBody ObservationCritereCreateDto dto,
+        @Valid @RequestBody ObservationCritereCreateDto dto,
         Authentication authentication
     ) {
-
-        return observationCritereService.create(dto, authentication.getName());
+        return observationCritereService.create(
+            dto,
+            authentication.getName()
+        );
     }
 
     @PutMapping("/statut")
     public ObservationCritereDto update(
-        @RequestBody ObservationCritereCreateDto dto,
+        @Valid @RequestBody ObservationCritereCreateDto dto,
         Authentication authentication
     ) {
-
-        return observationCritereService.update(dto, authentication.getName());
+        return observationCritereService.update(
+            dto,
+            authentication.getName()
+        );
     }
 }
