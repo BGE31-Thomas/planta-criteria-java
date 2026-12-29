@@ -14,13 +14,15 @@ import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.critere.CritereRepository;
 import com.java.planta_criteria.observation_critere.ObservationCritere;
 import com.java.planta_criteria.observation_critere.ObservationCritereRepository;
+import com.java.planta_criteria.user.UserRepository;
+import com.java.planta_criteria.user.Users;
 
 import jakarta.persistence.EntityNotFoundException;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-
+import java.util.Objects;
 
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -37,28 +39,34 @@ public class ImageService {
     private final CritereRepository critereRepository;
     private final ImageStorageService imageStorageService;
     private static final Logger log = LoggerFactory.getLogger(ImageService.class);
+    private final UserRepository userRepository;
 
     @Value("${app.upload.dir}")
     private String uploadDir;
 
-    public ImageService(
-        ObservationCritereRepository observationCritereRepository, 
+   public ImageService(
+        ObservationCritereRepository observationCritereRepository,
         CritereRepository critereRepository,
         ImageRepository imageRepository,
-        ImageStorageService imageStorageService
+        ImageStorageService imageStorageService,
+        UserRepository userRepository
     ) {
         this.observationCritereRepository = observationCritereRepository;
         this.critereRepository = critereRepository;
         this.imageRepository = imageRepository;
         this.imageStorageService = imageStorageService;
+        this.userRepository = userRepository;
     }
 
+    @PreAuthorize("isAuthenticated()")
     @Transactional(rollbackFor = IOException.class)
     public Image uploadPourObservationCritere(
         MultipartFile file,
         Integer observationCritereId,
-        String userEmail
+        Authentication authentication
     ) throws IOException {
+
+        String userEmail = authentication.getName();
 
         ObservationCritere observationCritere =
             observationCritereRepository
@@ -73,6 +81,8 @@ public class ImageService {
                     )
                 );
 
+        Users uploader = findUploader(userEmail);
+
         String filename =
             imageStorageService.store(file);
 
@@ -82,16 +92,22 @@ public class ImageService {
 
         image.setChemin(filename);
         image.setObservationCritere(observationCritere);
+        image.setUploadedBy(uploader);
 
         return imageRepository.save(image);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Transactional(rollbackFor = IOException.class)
     public Image uploadPourCritere(
         MultipartFile file,
-        Integer critereId
+        Integer critereId,
+        Authentication authentication
     ) throws IOException {
+
+        Users uploader = findUploader(
+            authentication.getName()
+        );
 
         Critere critere = critereRepository
             .findById(critereId)
@@ -111,6 +127,8 @@ public class ImageService {
 
         image.setChemin(filename);
         image.setCritere(critere);
+        image.setAuteur(uploader.getNom());
+        image.setUploadedBy(uploader);
 
         return imageRepository.save(image);
     }
@@ -214,55 +232,57 @@ public class ImageService {
                 )
             );
 
-        // Image associée à un critère botanique
-        if (
-            image.getCritere() != null &&
-            image.getObservationCritere() == null
-        ) {
+        boolean botanique =
+            image.getCritere() != null
+            && image.getObservationCritere() == null;
 
-            if (modification) {
+        boolean observation =
+            image.getObservationCritere() != null
+            && image.getCritere() == null;
 
-                boolean admin = authentication
-                    .getAuthorities()
-                    .stream()
-                    .anyMatch(authority ->
-                        authority.getAuthority()
-                            .equals("ROLE_ADMIN")
-                        ||
-                        authority.getAuthority()
-                            .equals("ROLE_SUPER_ADMIN")
-                    );
+        // Refus des associations incohérentes
+        if (!botanique && !observation) {
 
-                if (!admin) {
-                    throw new AccessDeniedException(
-                        "Action non autorisée."
-                    );
-                }
-            }
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Image introuvable."
+            );
+        }
 
+        // Droit de consultation et de modération
+        // du super-administrateur
+        if (isSuperAdmin(authentication)) {
             return image;
         }
 
-        // Image associée à une observation personnelle
-        if (
-            image.getObservationCritere() != null &&
-            image.getCritere() == null
-        ) {
+        // Images botaniques
+        if (botanique) {
 
-            return imageRepository
-                .findByIdAndObservationCritereObservationSerieUserEmail(
-                    id,
-                    authentication.getName()
-                )
-                .orElseThrow(() ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Image introuvable."
-                    )
-                );
+            // Tous les utilisateurs authentifiés
+            // peuvent consulter ces images
+            if (!modification) {
+                return image;
+            }
+
+            // Seul l'administrateur déposant
+            // peut supprimer son image
+            if (
+                isAdmin(authentication)
+                && isUploader(image, authentication)
+            ) {
+                return image;
+            }
+
+            throw new AccessDeniedException(
+                "Action non autorisée."
+            );
         }
 
-        // Refus en cas d'association incohérente
+        // Images privées d'observation
+        if (isUploader(image, authentication)) {
+            return image;
+        }
+
         throw new ResponseStatusException(
             HttpStatus.NOT_FOUND,
             "Image introuvable."
@@ -285,5 +305,51 @@ public class ImageService {
         return imageStorageService.load(
             image.getChemin()
         );
+    }
+
+    private Users findUploader(String email) {
+
+        return userRepository.findByEmail(email)
+            .orElseThrow(() ->
+                new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Utilisateur introuvable."
+                )
+            );
+    }
+
+    private boolean isSuperAdmin(
+        Authentication authentication
+    ) {
+        return authentication.getAuthorities()
+            .stream()
+            .anyMatch(authority ->
+                "ROLE_SUPER_ADMIN".equals(
+                    authority.getAuthority()
+                )
+            );
+    }
+
+    private boolean isAdmin(
+        Authentication authentication
+    ) {
+        return authentication.getAuthorities()
+            .stream()
+            .anyMatch(authority ->
+                "ROLE_ADMIN".equals(
+                    authority.getAuthority()
+                )
+            );
+    }
+
+    private boolean isUploader(
+        Image image,
+        Authentication authentication
+    ) {
+        return image.getUploadedBy() != null
+            && Objects.equals(
+                image.getUploadedBy().getEmail(),
+                authentication.getName()
+            );
     }
 }
