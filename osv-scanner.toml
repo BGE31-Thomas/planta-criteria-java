@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+effectiveUntil = 2027-01-29
+reason = "Utilisation exclusive de JWS signes. Decompression JWT et dechiffrement JWE explicitement desactives dans JwtService. En attente d'une version corrigee de JJWT."
