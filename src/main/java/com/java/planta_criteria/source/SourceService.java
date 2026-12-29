@@ -5,6 +5,10 @@ import com.java.planta_criteria.utils.SlugUtils;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
@@ -54,40 +58,115 @@ public class SourceService {
     @Transactional
     public SourceDto create(SourceDto dto) {
 
+        if (
+            sourceRepository.countDuplicates(
+                dto.getTitre(),
+                dto.getAuteur(),
+                dto.getAnnee()
+            ) > 0
+        ) {
+            throw duplicateSource();
+        }
+
         Source source = new Source();
 
+        source.setTitre(dto.getTitre());
         source.setAuteur(dto.getAuteur());
         source.setAnnee(dto.getAnnee());
-        source.setTitre(dto.getTitre());
 
-        Source saved =
-            sourceRepository.save(source);
+        Source saved = saveSource(source);
 
         return sourceMapper.toSearchDto(saved);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public SourceDto update(Integer source_id, SourceDto dto, String slug) {
+    public SourceDto update(
+        Integer source_id,
+        SourceDto dto,
+        String slug
+    ) {
 
-        Source source = sourceRepository.findById(Objects.requireNonNull(
-            source_id,
-            "L'identifiant de la série ne peut pas être null"
-        ))
+        if (
+            dto.getId() != null
+            && !Objects.equals(source_id, dto.getId())
+        ) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Les identifiants de la source ne correspondent pas."
+            );
+        }
+
+        Source source = sourceRepository
+            .findById(Objects.requireNonNull(source_id))
             .orElseThrow(() ->
                 new SourceNotFoundException(source_id)
-            );;
+            );
 
-        if(SlugUtils.toSlug(source.getTitre()).equals(slug) == false) {
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas au titre de la source");
+        if (!SlugUtils.toSlug(
+            source.getTitre()
+        ).equals(slug)) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le slug fourni ne correspond pas au titre de la source."
+            );
+        }
+
+        if (
+            sourceRepository.countDuplicatesExcludingId(
+                dto.getTitre(),
+                dto.getAuteur(),
+                dto.getAnnee(),
+                source_id
+            ) > 0
+        ) {
+            throw duplicateSource();
         }
 
         source.setTitre(dto.getTitre());
         source.setAuteur(dto.getAuteur());
-        source.setTitre(dto.getTitre());
+        source.setAnnee(dto.getAnnee());
 
-        Source saved =
-            sourceRepository.save(source);
+        Source saved = saveSource(source);
 
         return sourceMapper.toSearchDto(saved);
+    }
+
+    private ResponseStatusException duplicateSource() {
+
+        return new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Cette source bibliographique existe déjà."
+        );
+    }
+
+    private Source saveSource(Source source) {
+
+        try {
+
+            return sourceRepository.saveAndFlush(source);
+
+        } catch (DataIntegrityViolationException exception) {
+
+            Throwable cause = exception;
+
+            while (cause != null) {
+
+                if (
+                    cause instanceof ConstraintViolationException violation
+                    && "uq_source_titre_auteur_annee".equals(
+                        violation.getConstraintName()
+                    )
+                ) {
+                    throw duplicateSource();
+                }
+
+                cause = cause.getCause();
+            }
+
+            throw exception;
+        }
     }
 }

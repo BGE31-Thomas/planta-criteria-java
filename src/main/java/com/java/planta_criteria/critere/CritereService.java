@@ -9,11 +9,17 @@ import com.java.planta_criteria.source.SourceNotFoundException;
 
 import com.java.planta_criteria.taxref.Taxref;
 import com.java.planta_criteria.taxref.TaxrefRepository;
+import com.java.planta_criteria.user.UserRepository;
+import com.java.planta_criteria.user.Users;
 import com.java.planta_criteria.utils.SlugUtils;
 import com.java.planta_criteria.taxref.TaxrefNotFoundException;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.java.planta_criteria.source.Source;
 
 import java.util.List;
@@ -27,17 +33,20 @@ public class CritereService {
     private final TaxrefRepository taxrefRepository;
     private final SourceRepository sourceRepository;
     private final CritereMapper critereMapper;
+    private final UserRepository userRepository;
 
     public CritereService(
         CritereRepository critereRepository,
         TaxrefRepository taxrefRepository,
         CritereMapper critereMapper,
-        SourceRepository sourceRepository
+        SourceRepository sourceRepository,
+        UserRepository userRepository
     ) {
         this.critereRepository = critereRepository;
         this.taxrefRepository = taxrefRepository;
         this.critereMapper = critereMapper;
         this.sourceRepository = sourceRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional(readOnly = true)
@@ -62,8 +71,20 @@ public class CritereService {
             .toList();
     }
 
+  
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public CritereDto create(CritereCreateDto dto) {
+    public CritereDto create(
+        CritereCreateDto dto,
+        String userEmail
+    ) {
+        Users user = userRepository.findByEmail(userEmail)
+        .orElseThrow(() ->
+            new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Utilisateur introuvable."
+            )
+        );
 
         Integer planteId = Objects.requireNonNull(
             dto.getPlante_id(),
@@ -89,6 +110,7 @@ public class CritereService {
         critere.setSource(source);
         critere.setOrgane(dto.getOrgane());
         critere.setDescription(dto.getDescription());
+        critere.setUsers(user);
 
         Critere saved =
             critereRepository.save(critere);
@@ -96,40 +118,62 @@ public class CritereService {
         return critereMapper.toSearchDto(saved);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public CritereDto update(Integer critere_id, CritereUpdateDto dto, String slug) {
+    public CritereDto update(
+        Integer critere_id,
+        CritereUpdateDto dto,
+        String slug
+    ) {
 
-        Integer planteId = Objects.requireNonNull(
-            dto.plante_id(),
-            "L'identifiant de la plante ne peut pas être null"
-        );
-
-        Taxref plante = taxrefRepository.findById(planteId)
-            .orElseThrow(() ->
-                new TaxrefNotFoundException(planteId)
+        if (
+            dto.id() != null
+            && !Objects.equals(critere_id, dto.id())
+        ) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Les identifiants du critère ne correspondent pas."
             );
+        }
 
-        Source source = sourceRepository.findById(Objects.requireNonNull(
-            dto.source_id(),
-            "L'identifiant de la source ne peut pas être null"
-        ))
-            .orElseThrow(() ->
-                new SourceNotFoundException(dto.source_id())
-            );
-
-        Critere critere = critereRepository.findById(Objects.requireNonNull(
-            critere_id,
-            "L'identifiant de la source ne peut pas être null"
-        ))
+        Critere critere = critereRepository
+            .findById(Objects.requireNonNull(critere_id))
             .orElseThrow(() ->
                 new CritereNotFoundException(critere_id)
             );
 
-        if(SlugUtils.toSlug(critere.getDescription()).equals(slug) == false) {
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas à la description de la plante");
+        if (!SlugUtils.toSlug(
+            critere.getDescription()
+        ).equals(slug)) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le slug fourni est incorrect."
+            );
         }
 
-        critere.setPlante(plante);
+        // Interdire le changement de plante
+        if (!Objects.equals(
+            critere.getPlante().getCdNom(),
+            dto.plante_id()
+        )) {
+
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "La plante associée au critère ne peut pas être modifiée."
+            );
+        }
+
+        Source source = sourceRepository
+            .findById(
+                Objects.requireNonNull(dto.source_id())
+            )
+            .orElseThrow(() ->
+                new SourceNotFoundException(
+                    dto.source_id()
+                )
+            );
+
         critere.setSource(source);
         critere.setOrgane(dto.organe());
         critere.setDescription(dto.description());

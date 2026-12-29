@@ -2,9 +2,13 @@ package com.java.planta_criteria.critere;
 
 import com.java.planta_criteria.critere.dto.CritereDto;
 import com.java.planta_criteria.critere.dto.CritereUpdateDto;
+
+import jakarta.validation.Valid;
+
 import com.java.planta_criteria.critere.dto.CritereCreateDto;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,9 +35,14 @@ public class CritereController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public CritereDto create(
-        @RequestBody CritereCreateDto dto
+        @Valid @RequestBody CritereCreateDto dto,
+        Authentication authentication
     ) {
-        return critereService.create(dto);
+
+        return critereService.create(
+            dto,
+            authentication.getName()
+        );
     }
 
     @PutMapping("/{id}/{slug}")

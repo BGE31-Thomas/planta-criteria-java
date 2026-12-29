@@ -22,14 +22,10 @@ public class Source {
     @Column(length = 255, nullable = false)
     private String auteur;
 
-    @Column(length = 4, nullable = false)
+    @Column(nullable = false)
     private Integer annee;
 
-    @OneToMany(
-        mappedBy = "source",
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "source")
     private List<Critere> criteres = new ArrayList<>();
 
     public Integer getId() {

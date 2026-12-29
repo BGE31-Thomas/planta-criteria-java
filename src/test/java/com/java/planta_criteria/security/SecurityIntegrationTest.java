@@ -1,5 +1,13 @@
 package com.java.planta_criteria.security;
 
+import com.java.planta_criteria.critere.CritereController;
+import com.java.planta_criteria.critere.CritereService;
+import com.java.planta_criteria.critere.dto.CritereCreateDto;
+import com.java.planta_criteria.critere.dto.CritereUpdateDto;
+import com.java.planta_criteria.image.Image;
+import com.java.planta_criteria.image.ImageController;
+import com.java.planta_criteria.image.ImageMapper;
+import com.java.planta_criteria.image.ImageService;
 import com.java.planta_criteria.security.audit.SecurityAuditService;
 import com.java.planta_criteria.security.ratelimit.RateLimitService;
 import com.java.planta_criteria.security.session.AuthSessionService;
@@ -19,12 +27,15 @@ import javax.crypto.SecretKey;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
@@ -32,18 +43,25 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {
     SerieController.class,
-    UserAdminController.class
+    UserAdminController.class,
+    ImageController.class,
+    CritereController.class
 })
 @Import({
     SecurityConfig.class,
@@ -52,6 +70,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     RateLimitService.class
 })
 class SecurityIntegrationTest {
+
+    @MockitoBean
+    private CritereService critereService;
+
+    @MockitoBean
+    private ImageService imageService;
+
+    @MockitoBean
+    private ImageMapper imageMapper;
 
     @MockitoBean
     private SecurityAuditService securityAuditService;
@@ -76,6 +103,15 @@ class SecurityIntegrationTest {
 
     @MockitoBean
     private UserAdminService userAdminService;
+
+    private static final String CRITERE_JSON = """
+    {
+        "organe": "Feuille",
+        "description": "Feuilles alternes",
+        "source_id": 1,
+        "plante_id": 100
+    }
+    """;
 
     private static final UUID SESSION_ID =
         UUID.randomUUID();
@@ -472,5 +508,278 @@ class SecurityIntegrationTest {
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(serieService);
+    }
+
+    @Test
+    void imageSansAuthentificationDoitRetourner401()
+        throws Exception {
+
+        mockMvc.perform(
+            get("/api/images/upload/1/content")
+        )
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(imageService);
+    }
+
+    @Test
+    void utilisateurPeutConsulterImagesBotaniques()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        when(imageService.getImagesPourCritere(1))
+            .thenReturn(List.of());
+
+        mockMvc.perform(
+            get("/api/images/upload/critere/1")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+        )
+            .andExpect(status().isOk());
+
+        verify(imageService).getImagesPourCritere(1);
+    }
+
+    @Test
+    void utilisateurNePeutPasTeleverserImageBotanique()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        MockMultipartFile file =
+            new MockMultipartFile(
+                "file",
+                "image.jpg",
+                "image/jpeg",
+                new byte[] {1, 2, 3}
+            );
+
+        mockMvc.perform(
+            multipart("/api/images/upload/critere/1")
+                .file(file)
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+        )
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(imageService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ADMIN",
+        "SUPER_ADMIN"
+    })
+    void administrateurPeutTeleverserImageBotanique(
+        String role
+    ) throws Exception {
+
+        configureUser(true, "USER", role);
+
+        MockMultipartFile file =
+            new MockMultipartFile(
+                "file",
+                "image.jpg",
+                "image/jpeg",
+                new byte[] {1, 2, 3}
+            );
+
+        Image image = new Image();
+
+        when(
+            imageService.uploadPourCritere(
+                any(MultipartFile.class),
+                eq(1),
+                any(Authentication.class)
+            )
+        ).thenReturn(image);
+
+        mockMvc.perform(
+            multipart("/api/images/upload/critere/1")
+                .file(file)
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+        )
+            .andExpect(status().isCreated());
+
+        verify(imageService).uploadPourCritere(
+            any(MultipartFile.class),
+            eq(1),
+            argThat(auth -> EMAIL.equals(auth.getName()))
+        );
+    }
+
+    @Test
+    void suppressionImageSansTokenDoitRetourner401()
+        throws Exception {
+
+        mockMvc.perform(
+            delete("/api/images/upload/1")
+        )
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(imageService);
+    }
+
+    @Test
+    void utilisateurPeutConsulterCriteres()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        when(critereService.findByPlante(100, "plante"))
+            .thenReturn(List.of());
+
+        mockMvc.perform(
+            get("/api/criteres/plante/100/plante")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+        )
+            .andExpect(status().isOk());
+
+        verify(critereService)
+            .findByPlante(100, "plante");
+    }
+
+    @Test
+    void utilisateurNePeutPasCreerCritere()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        mockMvc.perform(
+            post("/api/criteres")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CRITERE_JSON)
+        )
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(critereService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ADMIN",
+        "SUPER_ADMIN"
+    })
+    void administrateurPeutCreerCritere(
+        String role
+    ) throws Exception {
+
+        if ("SUPER_ADMIN".equals(role)) {
+
+            configureUser(
+                true,
+                "USER",
+                "ADMIN",
+                "SUPER_ADMIN"
+            );
+
+        } else {
+
+            configureUser(true, "USER", "ADMIN");
+        }
+
+        mockMvc.perform(
+            post("/api/criteres")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CRITERE_JSON)
+        )
+            .andExpect(status().isOk());
+
+        verify(critereService).create(
+            any(CritereCreateDto.class),
+            eq(EMAIL)
+        );
+    }
+
+    @Test
+    void utilisateurNePeutPasModifierCritere()
+        throws Exception {
+
+        configureUser(true, "USER");
+
+        mockMvc.perform(
+            put("/api/criteres/1/ancien-slug")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CRITERE_JSON)
+        )
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(critereService);
+    }
+
+    @Test
+    void adminPeutModifierCritere()
+        throws Exception {
+
+        configureUser(true, "USER", "ADMIN");
+
+        mockMvc.perform(
+            put("/api/criteres/1/ancien-slug")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CRITERE_JSON)
+        )
+            .andExpect(status().isOk());
+
+        verify(critereService).update(
+            eq(1),
+            any(CritereUpdateDto.class),
+            eq("ancien-slug")
+        );
+    }
+
+    @Test
+    void critereInvalideDoitRetourner400()
+        throws Exception {
+
+        configureUser(true, "USER", "ADMIN");
+
+        String json = """
+            {
+                "organe": "",
+                "description": "",
+                "source_id": -1,
+                "plante_id": null
+            }
+            """;
+
+        mockMvc.perform(
+            post("/api/criteres")
+                .header(
+                    HttpHeaders.AUTHORIZATION,
+                    "Bearer " + validToken()
+                )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json)
+        )
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(critereService);
     }
 }

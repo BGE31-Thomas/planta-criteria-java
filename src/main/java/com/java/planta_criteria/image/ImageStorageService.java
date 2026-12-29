@@ -114,9 +114,11 @@ public class ImageStorageService {
                 Path destination =
                     resolveFilename(filename);
 
+                boolean created = false;
                 boolean completed = false;
 
                 try {
+
                     try (
                         OutputStream output =
                             Files.newOutputStream(
@@ -125,6 +127,8 @@ public class ImageStorageService {
                                 StandardOpenOption.WRITE
                             )
                     ) {
+
+                        created = true;
 
                         Thumbnails.of(image)
                             .size(outputSize, outputSize)
@@ -136,9 +140,10 @@ public class ImageStorageService {
                     completed = true;
 
                 } finally {
+
                     image.flush();
 
-                    if (!completed) {
+                    if (created && !completed) {
                         Files.deleteIfExists(destination);
                     }
                 }
