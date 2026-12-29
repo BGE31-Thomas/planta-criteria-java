@@ -21,7 +21,7 @@ class PlantaCriteriaApplicationTests {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres =
-        new PostgreSQLContainer("postgres:17-alpine");
+        new PostgreSQLContainer("postgres:18-alpine");
 
     private static final String TEST_JWT_SECRET =
         generateJwtSecret();

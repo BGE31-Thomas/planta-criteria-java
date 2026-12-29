@@ -44,5 +44,8 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD/target:/src:ro" \
+            --mount "type=bind,source=$PWD/osv-scanner.toml,target=/osv-scanner.toml,readonly" \
             ghcr.io/google/osv-scanner:v2.8.0 \
-            scan source -L /src/bom.json
+            scan source \
+            --config=/osv-scanner.toml \
+            -L /src/bom.json

@@ -1,5 +1,6 @@
 package com.java.planta_criteria.security;
 
+import com.java.planta_criteria.security.audit.SecurityAuditService;
 import com.java.planta_criteria.security.ratelimit.RateLimitService;
 import com.java.planta_criteria.security.session.AuthSessionService;
 import com.java.planta_criteria.serie.SerieController;
@@ -51,6 +52,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     RateLimitService.class
 })
 class SecurityIntegrationTest {
+
+    @MockitoBean
+    private SecurityAuditService securityAuditService;
 
     private static final String EMAIL =
         "utilisateur@example.com";

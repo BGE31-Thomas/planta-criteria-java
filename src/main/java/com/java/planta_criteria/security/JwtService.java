@@ -20,6 +20,7 @@ import java.util.UUID;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 
 @Service
 public class JwtService {
@@ -40,6 +41,9 @@ public class JwtService {
 
         this.jwtParser = Jwts.parser()
             .verifyWith(secretKey)
+            .zip().clear().and()
+            .enc().clear().and()
+            .key().clear().and()
             .build();
     }
 
@@ -147,7 +151,7 @@ public class JwtService {
 
     public String extractUsername(String token) {
 
-        return extractAllClaims(token)
+        return parseAccessToken(token)
             .getSubject();
     }
 
@@ -156,29 +160,17 @@ public class JwtService {
         UserDetails userDetails
     ) {
 
-        String username = extractUsername(token);
+        try {
 
-        boolean usernameMatch =
-            username.equals(userDetails.getUsername());
+            Claims claims = parseAccessToken(token);
 
-        boolean expired = isTokenExpired(token);
+            return claims.getSubject()
+                .equals(userDetails.getUsername());
 
-        return usernameMatch && !expired;
+        } catch (JwtException | IllegalArgumentException e) {
+
+            return false;
+        }
     }
 
-    private boolean isTokenExpired(String token) {
-
-        return extractAllClaims(token)
-            .getExpiration()
-            .before(new Date());
-    }
-
-    private Claims extractAllClaims(String token) {
-
-        return Jwts.parser()
-            .verifyWith(secretKey)
-            .build()
-            .parseSignedClaims(token)
-            .getPayload();
-    }
 }

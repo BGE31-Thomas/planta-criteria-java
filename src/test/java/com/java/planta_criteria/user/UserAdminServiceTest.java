@@ -1,0 +1,193 @@
+package com.java.planta_criteria.user;
+
+import com.java.planta_criteria.security.audit.AdminRoleChangedEvent;
+import com.java.planta_criteria.security.audit.SecurityAuditService;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class UserAdminServiceTest {
+
+    private UserRepository userRepository;
+
+    private SecurityAuditService securityAuditService;
+
+    private ApplicationEventPublisher eventPublisher;
+
+    private UserAdminService service;
+
+    private Users actor;
+
+    private Users target;
+
+    @BeforeEach
+    void setUp() {
+
+        userRepository =
+            mock(UserRepository.class);
+
+        securityAuditService =
+            mock(SecurityAuditService.class);
+
+        eventPublisher =
+            mock(ApplicationEventPublisher.class);
+
+        service = new UserAdminService(
+            userRepository,
+            securityAuditService,
+            eventPublisher
+        );
+
+        actor = mock(Users.class);
+        target = mock(Users.class);
+
+        when(actor.getId()).thenReturn(1);
+
+        when(target.getId()).thenReturn(2);
+
+        when(userRepository.findByEmail(
+            "admin@example.com"
+        )).thenReturn(Optional.of(actor));
+
+        when(userRepository.findById(2))
+            .thenReturn(Optional.of(target));
+    }
+
+    @Test
+    void attributionRoleAdminDoitPublierEvenement() {
+
+        when(target.getRoles())
+            .thenReturn(Set.of("USER"));
+
+        service.updateAdminRole(
+            2,
+            true,
+            "admin@example.com"
+        );
+
+        verify(target).setRoles(
+            Set.of("ADMIN")
+        );
+
+        verify(userRepository).save(target);
+
+        verify(eventPublisher).publishEvent(
+            new AdminRoleChangedEvent(
+                1,
+                2,
+                Set.of("USER"),
+                Set.of("ADMIN")
+            )
+        );
+    }
+
+    @Test
+    void retraitRoleAdminDoitPublierEvenement() {
+
+        when(target.getRoles())
+            .thenReturn(Set.of("ADMIN"));
+
+        service.updateAdminRole(
+            2,
+            false,
+            "admin@example.com"
+        );
+
+        verify(target).setRoles(
+            Set.of("USER")
+        );
+
+        verify(userRepository).save(target);
+
+        verify(eventPublisher).publishEvent(
+            new AdminRoleChangedEvent(
+                1,
+                2,
+                Set.of("ADMIN"),
+                Set.of("USER")
+            )
+        );
+    }
+
+    @Test
+    void modificationPropresDroitsDoitEtreRefusee() {
+
+        when(userRepository.findById(1))
+            .thenReturn(Optional.of(actor));
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.updateAdminRole(
+                1,
+                false,
+                "admin@example.com"
+            )
+        );
+
+        verify(securityAuditService)
+            .adminRoleChangeRejected(
+                1,
+                1,
+                "SELF_ROLE_MODIFICATION"
+            );
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void modificationSuperAdminDoitEtreRefusee() {
+
+        when(target.getRoles())
+            .thenReturn(Set.of("SUPER_ADMIN"));
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.updateAdminRole(
+                2,
+                false,
+                "admin@example.com"
+            )
+        );
+
+        verify(securityAuditService)
+            .adminRoleChangeRejected(
+                1,
+                2,
+                "SUPER_ADMIN_PROTECTED"
+            );
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void rolesInchangesNeDoiventPasPublierEvenement() {
+
+        when(target.getRoles())
+            .thenReturn(Set.of("ADMIN"));
+
+        service.updateAdminRole(
+            2,
+            true,
+            "admin@example.com"
+        );
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(eventPublisher);
+    }
+}

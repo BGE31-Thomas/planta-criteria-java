@@ -4,8 +4,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+import com.java.planta_criteria.security.audit.AdminRoleChangedEvent;
+import com.java.planta_criteria.security.audit.SecurityAuditService;
 import com.java.planta_criteria.user.dto.UserAdminDto;
 
 import jakarta.persistence.EntityNotFoundException;
@@ -17,8 +20,18 @@ public class UserAdminService {
 
     private final UserRepository userRepository;
 
-    public UserAdminService(UserRepository userRepository) {
+    private final SecurityAuditService securityAuditService;
+
+    private final ApplicationEventPublisher eventPublisher;
+
+    public UserAdminService(
+        UserRepository userRepository,
+        SecurityAuditService securityAuditService,
+        ApplicationEventPublisher eventPublisher
+    ) {
         this.userRepository = userRepository;
+        this.securityAuditService = securityAuditService;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -50,37 +63,97 @@ public class UserAdminService {
         String currentUserEmail
     ) {
 
-        Users user = userRepository.findById(id)
+        // Identifier l'administrateur à l'origine de l'action
+        Users actor = userRepository
+            .findByEmail(currentUserEmail)
             .orElseThrow(() ->
-                new EntityNotFoundException("Utilisateur introuvable")
+                new EntityNotFoundException(
+                    "Administrateur introuvable"
+                )
             );
 
+        Integer actorId = actor.getId();
+
+        // Identifier l'utilisateur concerné
+        Users user = userRepository
+            .findById(id)
+            .orElseThrow(() -> {
+
+                securityAuditService.adminRoleChangeRejected(
+                    actorId,
+                    id,
+                    "USER_NOT_FOUND"
+                );
+
+                return new EntityNotFoundException(
+                    "Utilisateur introuvable"
+                );
+            });
+
         // Empêcher de modifier ses propres droits
-        if (user.getEmail().equals(currentUserEmail)) {
+        if (actorId.equals(user.getId())) {
+
+            securityAuditService.adminRoleChangeRejected(
+                actorId,
+                id,
+                "SELF_ROLE_MODIFICATION"
+            );
+
             throw new IllegalStateException(
                 "Vous ne pouvez pas modifier vos propres droits."
             );
         }
 
-        Set<String> roles = new HashSet<>(user.getRoles());
+        // Conserver les anciens rôles
+        Set<String> previousRoles =
+            new HashSet<>(user.getRoles());
+
+        Set<String> roles =
+            new HashSet<>(previousRoles);
 
         // Protection des super administrateurs
         if (roles.contains("SUPER_ADMIN")) {
+
+            securityAuditService.adminRoleChangeRejected(
+                actorId,
+                id,
+                "SUPER_ADMIN_PROTECTED"
+            );
+
             throw new IllegalStateException(
                 "Impossible de modifier un super administrateur."
             );
         }
 
+        // Attribution ou retrait du rôle ADMIN
         if (admin) {
+
             roles.add("ADMIN");
             roles.remove("USER");
+
         } else {
+
             roles.remove("ADMIN");
             roles.add("USER");
+        }
+
+        // Ne rien modifier si les rôles sont identiques
+        if (previousRoles.equals(roles)) {
+            return;
         }
 
         user.setRoles(roles);
 
         userRepository.save(user);
+
+        // Publication de l'événement
+        eventPublisher.publishEvent(
+            new AdminRoleChangedEvent(
+                actorId,
+                user.getId(),
+                previousRoles,
+                roles
+            )
+        );
     }
 }
