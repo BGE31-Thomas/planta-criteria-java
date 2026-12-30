@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.java.planta_criteria.user.dto.UserAdminDto;
 import com.java.planta_criteria.user.dto.UserRoleUpdateDto;
 
+import jakarta.validation.Valid;
+
 
 @RestController
 @RequestMapping("/api/admin/users")
@@ -42,7 +44,7 @@ public class UserAdminController {
     @PutMapping("/{id}/role")
     public ResponseEntity<Void> updateRole(
         @PathVariable Integer id,
-        @RequestBody UserRoleUpdateDto dto,
+        @Valid @RequestBody UserRoleUpdateDto dto,
         Authentication authentication
     ) {
 
@@ -54,5 +56,7 @@ public class UserAdminController {
 
         return ResponseEntity.noContent().build();
     }
+
+    
 
 }

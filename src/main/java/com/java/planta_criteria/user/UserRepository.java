@@ -39,4 +39,14 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
     Optional<Users> findByResetTokenForUpdate(
         @Param("resetToken") String resetToken
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u
+        FROM Users u
+        WHERE u.id = :id
+        """)
+    Optional<Users> findByIdForUpdate(
+        @Param("id") Integer id
+    );
 }

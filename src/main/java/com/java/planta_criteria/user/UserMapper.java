@@ -13,10 +13,9 @@ public class UserMapper {
         return new UserDto(
             user.getId(),
             user.getEmail(),
-            user.getUsername(),
+            user.getNom(),
             new HashSet<>(user.getRoles()),
             user.isVerified()
-
         );
     }
 }

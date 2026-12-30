@@ -3,15 +3,20 @@ package com.java.planta_criteria.user;
 import com.java.planta_criteria.security.audit.AdminRoleChangedEvent;
 import com.java.planta_criteria.security.audit.SecurityAuditService;
 
+import jakarta.persistence.EntityNotFoundException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 class UserAdminServiceTest {
@@ -51,13 +56,16 @@ class UserAdminServiceTest {
 
         when(actor.getId()).thenReturn(1);
 
+        when(actor.getRoles())
+            .thenReturn(Set.of("SUPER_ADMIN"));
+
         when(target.getId()).thenReturn(2);
 
         when(userRepository.findByEmail(
             "admin@example.com"
         )).thenReturn(Optional.of(actor));
 
-        when(userRepository.findById(2))
+        when(userRepository.findByIdForUpdate(2))
             .thenReturn(Optional.of(target));
     }
 
@@ -120,11 +128,11 @@ class UserAdminServiceTest {
     @Test
     void modificationPropresDroitsDoitEtreRefusee() {
 
-        when(userRepository.findById(1))
+        when(userRepository.findByIdForUpdate(1))
             .thenReturn(Optional.of(actor));
 
         assertThrows(
-            IllegalStateException.class,
+            AccessDeniedException.class,
             () -> service.updateAdminRole(
                 1,
                 false,
@@ -152,7 +160,7 @@ class UserAdminServiceTest {
             .thenReturn(Set.of("SUPER_ADMIN"));
 
         assertThrows(
-            IllegalStateException.class,
+            AccessDeniedException.class,
             () -> service.updateAdminRole(
                 2,
                 false,
@@ -184,6 +192,68 @@ class UserAdminServiceTest {
             true,
             "admin@example.com"
         );
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void adminSimpleNePeutPasModifierRoles() {
+
+        when(actor.getRoles())
+            .thenReturn(Set.of("ADMIN"));
+
+        assertThrows(
+            AccessDeniedException.class,
+            () -> service.updateAdminRole(
+                2,
+                true,
+                "admin@example.com"
+            )
+        );
+
+        verify(securityAuditService)
+            .adminRoleChangeRejected(
+                1,
+                2,
+                "INSUFFICIENT_PRIVILEGES"
+            );
+
+        verify(userRepository, never())
+            .findByIdForUpdate(anyInt());
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(
+            target,
+            eventPublisher
+        );
+    }
+
+    @Test
+    void utilisateurInexistantDoitEtreRefuse() {
+
+        when(userRepository.findByIdForUpdate(999))
+            .thenReturn(Optional.empty());
+
+        assertThrows(
+            EntityNotFoundException.class,
+            () -> service.updateAdminRole(
+                999,
+                true,
+                "admin@example.com"
+            )
+        );
+
+        verify(securityAuditService)
+            .adminRoleChangeRejected(
+                1,
+                999,
+                "USER_NOT_FOUND"
+            );
 
         verify(userRepository, never())
             .save(any(Users.class));
