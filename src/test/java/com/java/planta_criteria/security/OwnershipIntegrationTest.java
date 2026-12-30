@@ -1,8 +1,20 @@
 package com.java.planta_criteria.security;
 
+import com.java.planta_criteria.critere.Critere;
+import com.java.planta_criteria.observation.Observation;
+import com.java.planta_criteria.observation.ObservationRepository;
+import com.java.planta_criteria.observation_critere.ObservationCritere;
+import com.java.planta_criteria.observation_critere.ObservationCritereNotFoundException;
+import com.java.planta_criteria.observation_critere.ObservationCritereRepository;
+import com.java.planta_criteria.observation_critere.ObservationCritereService;
+import com.java.planta_criteria.observation_critere.dto.ObservationCritereCreateDto;
 import com.java.planta_criteria.serie.Serie;
 import com.java.planta_criteria.serie.SerieRepository;
+import com.java.planta_criteria.source.Source;
+import com.java.planta_criteria.statut.Statut;
+import com.java.planta_criteria.taxref.Taxref;
 import com.java.planta_criteria.user.Users;
+import com.java.planta_criteria.utils.SlugUtils;
 import com.java.planta_criteria.user.UserRepository;
 
 import jakarta.persistence.EntityManager;
@@ -22,7 +34,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.security.SecureRandom;
 import java.time.LocalDate;
@@ -53,11 +68,122 @@ class OwnershipIntegrationTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private ObservationRepository observationRepository;
+
+    @Autowired
+    private ObservationCritereRepository observationCritereRepository;
+
+    @Autowired
+    private ObservationCritereService observationCritereService;
+
+    private Taxref plante;
+
+    private Critere critere;
+
+    private Statut statutInitial;
+    private Statut statutConfirme;
+
+    private Observation observationA;
+    private Observation observationB;
+
+    private ObservationCritere observationCritereA;
+    private ObservationCritere observationCritereB;
+
     private Users utilisateurA;
     private Users utilisateurB;
 
     private Serie serieA;
     private Serie serieB;
+
+    private Taxref createPlante() {
+
+        Taxref plante = new Taxref();
+
+        plante.setCdNom(2000000000);
+        plante.setCdRef(2000000000);
+        plante.setNom("Carex test");
+        plante.setLbNom("Carex test");
+        plante.setFamille("Cyperaceae");
+        plante.setNomCompletHtml("<i>Carex test</i>");
+        plante.setLbAuteur("Auteur test");
+
+        entityManager.persist(plante);
+
+        return plante;
+    }
+
+    private Source createSource() {
+
+        Source source = new Source();
+
+        source.setTitre("Flore de test");
+        source.setAuteur("Auteur test");
+        source.setAnnee(2026);
+
+        entityManager.persist(source);
+
+        return source;
+    }
+
+    private Critere createCritere(Taxref plante) {
+
+        Critere critere = new Critere();
+
+        critere.setOrgane("Feuille");
+        critere.setDescription("Feuilles linéaires");
+        critere.setPlante(plante);
+        critere.setSource(createSource());
+        critere.setUsers(utilisateurA);
+
+        entityManager.persist(critere);
+
+        return critere;
+    }
+
+    private Statut createStatut(String libelle) {
+
+        Statut statut = new Statut();
+
+        statut.setLibelle(libelle);
+
+        entityManager.persist(statut);
+
+        return statut;
+    }
+
+    private Observation createObservation(
+        Serie serie,
+        Taxref plante
+    ) {
+
+        Observation observation = new Observation();
+
+        observation.setSerie(serie);
+        observation.setPlante(plante);
+
+        entityManager.persist(observation);
+
+        return observation;
+    }
+
+    private ObservationCritere createObservationCritere(
+        Observation observation,
+        Critere critere,
+        Statut statut
+    ) {
+
+        ObservationCritere oc =
+            new ObservationCritere();
+
+        oc.setObservation(observation);
+        oc.setCritere(critere);
+        oc.setStatut(statut);
+
+        entityManager.persist(oc);
+
+        return oc;
+    }
 
     private static String generateJwtSecret() {
 
@@ -115,6 +241,40 @@ class OwnershipIntegrationTest {
             "Collection B",
             utilisateurB
         );
+
+        plante = createPlante();
+
+        critere = createCritere(plante);
+
+        statutInitial =
+            createStatut("Test - Non vérifié");
+
+        statutConfirme =
+            createStatut("Test - Confirmé");
+
+        observationA = createObservation(
+            serieA,
+            plante
+        );
+
+        observationB = createObservation(
+            serieB,
+            plante
+        );
+
+        observationCritereA =
+            createObservationCritere(
+                observationA,
+                critere,
+                statutInitial
+            );
+
+        observationCritereB =
+            createObservationCritere(
+                observationB,
+                critere,
+                statutInitial
+            );
 
         entityManager.flush();
         entityManager.clear();
@@ -209,6 +369,127 @@ class OwnershipIntegrationTest {
                 -1,
                 utilisateurA.getEmail()
             ).isEmpty()
+        );
+    }
+
+    @Test
+    void utilisateurPeutRecupererSonObservation() {
+
+        Observation result = observationRepository
+            .findByIdAndSerieUserEmail(
+                observationA.getId(),
+                utilisateurA.getEmail()
+            )
+            .orElseThrow();
+
+        assertEquals(
+            observationA.getId(),
+            result.getId()
+        );
+    }
+
+    @Test
+    void utilisateurNePeutPasRecupererObservationEtrangere() {
+
+        assertTrue(
+            observationRepository
+                .findByIdAndSerieUserEmail(
+                    observationB.getId(),
+                    utilisateurA.getEmail()
+                )
+                .isEmpty()
+        );
+    }
+
+    @Test
+    void utilisateurPeutRecupererSonCritereObservation() {
+
+        ObservationCritere result =
+            observationCritereRepository
+                .findByIdAndObservationSerieUserEmail(
+                    observationCritereA.getId(),
+                    utilisateurA.getEmail()
+                )
+                .orElseThrow();
+
+        assertEquals(
+            observationCritereA.getId(),
+            result.getId()
+        );
+    }
+
+    @Test
+    void utilisateurNePeutPasRecupererCritereObservationEtranger() {
+
+        assertTrue(
+            observationCritereRepository
+                .findByIdAndObservationSerieUserEmail(
+                    observationCritereB.getId(),
+                    utilisateurA.getEmail()
+                )
+                .isEmpty()
+        );
+    }
+
+    @Test
+    void utilisateurPeutModifierStatutDeSonCritere() {
+
+        ObservationCritereCreateDto dto =
+            new ObservationCritereCreateDto(
+                observationCritereA.getId(),
+                critere.getId(),
+                statutConfirme.getId(),
+                SlugUtils.toSlug(critere.getDescription())
+            );
+
+        observationCritereService.update(
+            dto,
+            utilisateurA.getEmail()
+        );
+
+        entityManager.flush();
+        entityManager.clear();
+
+        ObservationCritere result =
+            observationCritereRepository
+                .findById(observationCritereA.getId())
+                .orElseThrow();
+
+        assertEquals(
+            statutConfirme.getId(),
+            result.getStatut().getId()
+        );
+    }
+
+    @Test
+    void utilisateurNePeutPasModifierStatutCritereEtranger() {
+
+        ObservationCritereCreateDto dto =
+            new ObservationCritereCreateDto(
+                observationCritereB.getId(),
+                critere.getId(),
+                statutConfirme.getId(),
+                SlugUtils.toSlug(critere.getDescription())
+            );
+
+        assertThrows(
+            ObservationCritereNotFoundException.class,
+            () -> observationCritereService.update(
+                dto,
+                utilisateurA.getEmail()
+            )
+        );
+
+        entityManager.clear();
+
+        ObservationCritere result =
+            observationCritereRepository
+                .findById(observationCritereB.getId())
+                .orElseThrow();
+
+        assertEquals(
+            statutInitial.getId(),
+            result.getStatut().getId()
         );
     }
 }
