@@ -1,6 +1,9 @@
 package com.java.planta_criteria.security;
 
 import com.java.planta_criteria.critere.Critere;
+import com.java.planta_criteria.image.Image;
+import com.java.planta_criteria.image.ImageService;
+import com.java.planta_criteria.image.ImageStorageService;
 import com.java.planta_criteria.observation.Observation;
 import com.java.planta_criteria.observation.ObservationRepository;
 import com.java.planta_criteria.observation_critere.ObservationCritere;
@@ -19,26 +22,33 @@ import com.java.planta_criteria.user.UserRepository;
 
 import jakarta.persistence.EntityManager;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.util.Base64;
@@ -77,6 +87,24 @@ class OwnershipIntegrationTest {
     @Autowired
     private ObservationCritereService observationCritereService;
 
+    @Autowired
+    private ImageService imageService;
+
+    @MockitoBean
+    private ImageStorageService imageStorageService;
+
+    @AfterEach
+    void clearAuthentication() {
+
+        SecurityContextHolder.clearContext();
+    }
+
+    private Users administrateur;
+    private Users superAdministrateur;
+
+    private Image imageBotanique;
+    private Image imageObservationA;
+
     private Taxref plante;
 
     private Critere critere;
@@ -95,6 +123,27 @@ class OwnershipIntegrationTest {
 
     private Serie serieA;
     private Serie serieB;
+
+    private Image createImage(
+        Users uploader,
+        Critere critere,
+        ObservationCritere observationCritere
+    ) {
+
+        Image image = new Image();
+
+        image.setChemin(
+            UUID.randomUUID() + ".jpg"
+        );
+
+        image.setUploadedBy(uploader);
+        image.setCritere(critere);
+        image.setObservationCritere(observationCritere);
+
+        entityManager.persist(image);
+
+        return image;
+    }
 
     private Taxref createPlante() {
 
@@ -183,6 +232,21 @@ class OwnershipIntegrationTest {
         entityManager.persist(oc);
 
         return oc;
+    }
+
+    private Authentication authenticate(Users user) {
+
+        Authentication authentication =
+            UsernamePasswordAuthenticationToken.authenticated(
+                user.getEmail(),
+                null,
+                user.getAuthorities()
+            );
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(authentication);
+
+        return authentication;
     }
 
     private static String generateJwtSecret() {
@@ -275,6 +339,31 @@ class OwnershipIntegrationTest {
                 critere,
                 statutInitial
             );
+
+        administrateur = createUser("administrateur");
+
+        administrateur.setRoles(
+            Set.of("ADMIN")
+        );
+
+        superAdministrateur =
+            createUser("super-administrateur");
+
+        superAdministrateur.setRoles(
+            Set.of("SUPER_ADMIN")
+        );
+
+        imageBotanique = createImage(
+            administrateur,
+            critere,
+            null
+        );
+
+        imageObservationA = createImage(
+            utilisateurA,
+            null,
+            observationCritereA
+        );
 
         entityManager.flush();
         entityManager.clear();
@@ -491,5 +580,156 @@ class OwnershipIntegrationTest {
             statutInitial.getId(),
             result.getStatut().getId()
         );
+    }
+
+    @Test
+    void utilisateurPeutConsulterImageBotanique() {
+
+        Authentication auth =
+            authenticate(utilisateurA);
+
+        Path path = Path.of(
+            imageBotanique.getChemin()
+        );
+
+        when(
+            imageStorageService.load(
+                imageBotanique.getChemin()
+            )
+        ).thenReturn(path);
+
+        assertEquals(
+            path,
+            imageService.loadAuthorizedImage(
+                imageBotanique.getId(),
+                auth
+            )
+        );
+    }
+
+    @Test
+    void utilisateurPeutConsulterSaPropreImage() {
+
+        Authentication auth =
+            authenticate(utilisateurA);
+
+        Path path = Path.of(
+            imageObservationA.getChemin()
+        );
+
+        when(
+            imageStorageService.load(
+                imageObservationA.getChemin()
+            )
+        ).thenReturn(path);
+
+        assertEquals(
+            path,
+            imageService.loadAuthorizedImage(
+                imageObservationA.getId(),
+                auth
+            )
+        );
+    }
+
+    @Test
+    void superAdminPeutConsulterImagePrivee() {
+
+        Authentication auth =
+            authenticate(superAdministrateur);
+
+        Path path = Path.of(
+            imageObservationA.getChemin()
+        );
+
+        when(
+            imageStorageService.load(
+                imageObservationA.getChemin()
+            )
+        ).thenReturn(path);
+
+        assertEquals(
+            path,
+            imageService.loadAuthorizedImage(
+                imageObservationA.getId(),
+                auth
+            )
+        );
+    }
+
+    @Test
+    void utilisateurNePeutPasConsulterImageEtrangere() {
+
+        Authentication auth =
+            authenticate(utilisateurB);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.loadAuthorizedImage(
+                    imageObservationA.getId(),
+                    auth
+                )
+            );
+
+        assertEquals(
+            HttpStatus.NOT_FOUND,
+            exception.getStatusCode()
+        );
+
+        verifyNoInteractions(imageStorageService);
+    }
+
+    @Test
+    void adminNePeutPasConsulterImagePriveeEtrangere() {
+
+        Authentication auth =
+            authenticate(administrateur);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.loadAuthorizedImage(
+                    imageObservationA.getId(),
+                    auth
+                )
+            );
+
+        assertEquals(
+            HttpStatus.NOT_FOUND,
+            exception.getStatusCode()
+        );
+
+        verifyNoInteractions(imageStorageService);
+    }
+
+    @Test
+    void utilisateurNePeutPasSupprimerImageEtrangere() {
+
+        Authentication auth =
+            authenticate(utilisateurB);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.delete(
+                    imageObservationA.getId(),
+                    auth
+                )
+            );
+
+        assertEquals(
+            HttpStatus.NOT_FOUND,
+            exception.getStatusCode()
+        );
+
+        assertNotNull(
+            entityManager.find(
+                Image.class,
+                imageObservationA.getId()
+            )
+        );
+
+        verifyNoInteractions(imageStorageService);
     }
 }
