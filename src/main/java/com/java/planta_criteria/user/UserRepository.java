@@ -16,8 +16,6 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
 
     boolean existsByUsername(String username);
 
-    Optional<Users> findByVerificationToken(String token);
-
     Optional<Users> findByResetToken(String resetToken);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -48,5 +46,15 @@ public interface UserRepository extends JpaRepository<Users, Integer> {
         """)
     Optional<Users> findByIdForUpdate(
         @Param("id") Integer id
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u
+        FROM Users u
+        WHERE u.verificationToken = :token
+        """)
+    Optional<Users> findByVerificationTokenForUpdate(
+        @Param("token") String token
     );
 }

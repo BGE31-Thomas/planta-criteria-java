@@ -38,7 +38,8 @@ public class GlobalExceptionHandler {
                 "Le slug fourni est incorrect.",
                 "La plante associée au critère ne peut pas être modifiée.",
                 "Les identifiants de la source ne correspondent pas.",
-                "Le slug fourni ne correspond pas au titre de la source."
+                "Le slug fourni ne correspond pas au titre de la source.",
+                "Lien de confirmation invalide ou expiré."
             ),
 
             404, Set.of(
