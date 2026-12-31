@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import com.java.planta_criteria.user.dto.UserAdminDto;
 import jakarta.persistence.EntityNotFoundException;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -70,8 +72,9 @@ public class UserAdminService {
         Users actor = userRepository
             .findByEmail(currentUserEmail)
             .orElseThrow(() ->
-                new EntityNotFoundException(
-                    "Administrateur introuvable"
+                new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentification requise ou session invalide."
                 )
             );
 
@@ -100,8 +103,9 @@ public class UserAdminService {
                     "USER_NOT_FOUND"
                 );
 
-                return new EntityNotFoundException(
-                    "Utilisateur introuvable"
+                return new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Utilisateur introuvable."
                 );
             });
 

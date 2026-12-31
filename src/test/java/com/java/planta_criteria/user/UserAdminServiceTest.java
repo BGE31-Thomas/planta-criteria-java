@@ -3,13 +3,13 @@ package com.java.planta_criteria.user;
 import com.java.planta_criteria.security.audit.AdminRoleChangedEvent;
 import com.java.planta_criteria.security.audit.SecurityAuditService;
 
-import jakarta.persistence.EntityNotFoundException;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 import java.util.Set;
@@ -240,7 +240,7 @@ class UserAdminServiceTest {
             .thenReturn(Optional.empty());
 
         assertThrows(
-            EntityNotFoundException.class,
+            ResponseStatusException.class,
             () -> service.updateAdminRole(
                 999,
                 true,
@@ -252,6 +252,83 @@ class UserAdminServiceTest {
             .adminRoleChangeRejected(
                 1,
                 999,
+                "USER_NOT_FOUND"
+            );
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void administrateurIntrouvableDoitRetourner401() {
+
+        String email = "admin@example.com";
+
+        when(userRepository.findByEmail(email))
+            .thenReturn(Optional.empty());
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateAdminRole(
+                    2,
+                    true,
+                    email
+                )
+            );
+
+        assertEquals(
+            HttpStatus.UNAUTHORIZED,
+            exception.getStatusCode()
+        );
+
+        verify(userRepository, never())
+            .findByIdForUpdate(anyInt());
+
+        verify(userRepository, never())
+            .save(any(Users.class));
+    }
+
+    @Test
+    void utilisateurIntrouvableDoitRetourner404() {
+
+        String email = "admin@example.com";
+
+        Users actor = mock(Users.class);
+
+        when(actor.getId())
+            .thenReturn(1);
+
+        when(actor.getRoles())
+            .thenReturn(Set.of("SUPER_ADMIN"));
+
+        when(userRepository.findByEmail(email))
+            .thenReturn(Optional.of(actor));
+
+        when(userRepository.findByIdForUpdate(2))
+            .thenReturn(Optional.empty());
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateAdminRole(
+                    2,
+                    true,
+                    email
+                )
+            );
+
+        assertEquals(
+            HttpStatus.NOT_FOUND,
+            exception.getStatusCode()
+        );
+
+        verify(securityAuditService)
+            .adminRoleChangeRejected(
+                1,
+                2,
                 "USER_NOT_FOUND"
             );
 

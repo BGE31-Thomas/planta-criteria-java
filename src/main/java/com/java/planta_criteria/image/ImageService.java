@@ -133,11 +133,14 @@ public class ImageService {
         return imageRepository.save(image);
     }
 
+    @Transactional(readOnly = true)
     public List<Image> getImagesPourCritere(Integer critereId) {
 
         if (!critereRepository.existsById(critereId)) {
-            throw new EntityNotFoundException(
-                "Critère introuvable : " + critereId
+
+            throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Critère introuvable."
             );
         }
 

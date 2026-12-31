@@ -44,7 +44,8 @@ public class GlobalExceptionHandler {
             404, Set.of(
                 "Critère d'observation introuvable.",
                 "Critère introuvable.",
-                "Image introuvable."
+                "Image introuvable.",
+                "Utilisateur introuvable."
             ),
 
             409, Set.of(

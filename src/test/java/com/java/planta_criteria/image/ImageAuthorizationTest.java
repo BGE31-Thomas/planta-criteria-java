@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -296,5 +297,26 @@ class ImageAuthorizationTest {
             TransactionSynchronizationManager
                 .clearSynchronization();
         }
+    }
+
+    @Test
+    void consultationImagesCritereInexistantDoitRetourner404() {
+
+        when(critereRepository.existsById(1))
+            .thenReturn(false);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> imageService.getImagesPourCritere(1)
+            );
+
+        assertEquals(
+            HttpStatus.NOT_FOUND,
+            exception.getStatusCode()
+        );
+
+        verifyNoInteractions(imageRepository);
+        verifyNoInteractions(imageStorageService);
     }
 }
