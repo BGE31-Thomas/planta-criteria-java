@@ -17,8 +17,10 @@ import com.java.planta_criteria.utils.SlugUtils;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional(readOnly = true)
@@ -59,7 +61,8 @@ public class SerieService {
             );
 
         if (!SlugUtils.toSlug(serie.getIntitule()).equals(slug)) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
                 "Le slug fourni est incorrect."
             );
         }
@@ -157,7 +160,8 @@ public class SerieService {
             .existsBySerieIdAndPlanteCdNom(serieId, planteId);
 
         if (existe) {
-            throw new IllegalStateException(
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
                 "Cette plante est déjà présente dans cette collection."
             );
         }

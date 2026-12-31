@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 import com.java.planta_criteria.security.audit.AdminRoleChangedEvent;
@@ -14,8 +17,10 @@ import com.java.planta_criteria.user.dto.UserAdminDto;
 import jakarta.persistence.EntityNotFoundException;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class UserAdminService {
 
     private final UserRepository userRepository;
@@ -67,16 +72,29 @@ public class UserAdminService {
         Users actor = userRepository
             .findByEmail(currentUserEmail)
             .orElseThrow(() ->
-                new EntityNotFoundException(
-                    "Administrateur introuvable"
+                new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentification requise ou session invalide."
                 )
             );
 
         Integer actorId = actor.getId();
 
+        if (!actor.getRoles().contains("SUPER_ADMIN")) {
+
+            securityAuditService.adminRoleChangeRejected(
+                actorId,
+                id,
+                "INSUFFICIENT_PRIVILEGES"
+            );
+
+            throw new AccessDeniedException(
+                "Action non autorisée."
+            );
+        }
+
         // Identifier l'utilisateur concerné
-        Users user = userRepository
-            .findById(id)
+        Users user = userRepository.findByIdForUpdate(id)
             .orElseThrow(() -> {
 
                 securityAuditService.adminRoleChangeRejected(
@@ -85,8 +103,9 @@ public class UserAdminService {
                     "USER_NOT_FOUND"
                 );
 
-                return new EntityNotFoundException(
-                    "Utilisateur introuvable"
+                return new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Utilisateur introuvable."
                 );
             });
 
@@ -99,7 +118,7 @@ public class UserAdminService {
                 "SELF_ROLE_MODIFICATION"
             );
 
-            throw new IllegalStateException(
+            throw new AccessDeniedException(
                 "Vous ne pouvez pas modifier vos propres droits."
             );
         }
@@ -120,7 +139,7 @@ public class UserAdminService {
                 "SUPER_ADMIN_PROTECTED"
             );
 
-            throw new IllegalStateException(
+            throw new AccessDeniedException(
                 "Impossible de modifier un super administrateur."
             );
         }

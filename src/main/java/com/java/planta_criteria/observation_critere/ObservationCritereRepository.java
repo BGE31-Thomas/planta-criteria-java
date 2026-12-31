@@ -10,4 +10,9 @@ public interface ObservationCritereRepository extends JpaRepository<ObservationC
                         Integer id,
                         String userEmail
         );
+
+        boolean existsByObservationIdAndCritereId(
+                Integer observationId,
+                Integer critereId
+        );
 }

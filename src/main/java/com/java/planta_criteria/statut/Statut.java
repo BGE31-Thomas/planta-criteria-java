@@ -26,11 +26,7 @@ public class Statut {
     @Column(length = 255, nullable = false)
     private String libelle;
 
-    @OneToMany(
-        mappedBy = "statut",
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "statut")
     private List<ObservationCritere> observationsCriteres = new ArrayList<>();
 
     public Integer getId() {

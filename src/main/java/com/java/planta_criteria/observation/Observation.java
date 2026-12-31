@@ -31,8 +31,7 @@ public class Observation {
 
     @OneToMany(
         mappedBy = "observation",
-        cascade = CascadeType.PERSIST,
-        orphanRemoval = true
+        cascade = CascadeType.PERSIST
     )
     private List<ObservationCritere> observationsCritere = new ArrayList<>();
 

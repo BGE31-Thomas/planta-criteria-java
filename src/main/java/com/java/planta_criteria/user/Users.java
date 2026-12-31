@@ -63,8 +63,7 @@ public class Users implements UserDetails{
 
     @OneToMany(
         mappedBy = "user",
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
+        cascade = CascadeType.PERSIST
     )
     private List<Serie> series = new ArrayList<>();
 

@@ -4,8 +4,10 @@ import com.java.planta_criteria.taxref.dto.PlantDto;
 import com.java.planta_criteria.taxref.dto.PlantSearchDto;
 import com.java.planta_criteria.utils.SlugUtils;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Objects;
@@ -65,7 +67,10 @@ public class TaxrefService {
 
         if(SlugUtils.toSlug(taxref.getNomCompletHtml()).equals(slug) == false) {
         
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas au nom complet de la plante");
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le slug fourni est incorrect."
+            );
         }
 
         if (!taxref.getCdNom().equals(taxref.getCdRef())) {

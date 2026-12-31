@@ -7,13 +7,17 @@ import com.java.planta_criteria.observation_critere.ObservationCritere;
 import com.java.planta_criteria.observation_critere.ObservationCritereRepository;
 import com.java.planta_criteria.taxref.Taxref;
 import com.java.planta_criteria.taxref.TaxrefRepository;
+import com.java.planta_criteria.utils.DatabaseConstraintUtils;
 
 import jakarta.persistence.EntityNotFoundException;
 
 import com.java.planta_criteria.taxref.TaxrefNotFoundException;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.java.planta_criteria.serie.Serie;
 import com.java.planta_criteria.serie.SerieRepository;
@@ -82,7 +86,7 @@ public class ObservationService {
         observation.setSerie(serie);
 
         Observation savedObservation =
-            observationRepository.save(observation);
+            saveObservation(observation);
 
         // Récupération des critères de la plante
         List<Critere> criteres =
@@ -113,5 +117,29 @@ public class ObservationService {
         return observationMapper.toSearchDto(savedObservation);
     }
 
-    
+    private Observation saveObservation(
+        Observation observation
+    ) {
+
+        try {
+
+            return observationRepository
+                .saveAndFlush(observation);
+
+        } catch (DataIntegrityViolationException exception) {
+
+            if (DatabaseConstraintUtils.matches(
+                exception,
+                "uq_observation_serie_plante"
+            )) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cette plante est déjà présente dans cette collection."
+                );
+            }
+
+            throw exception;
+        }
+    }
 }

@@ -247,7 +247,7 @@ public class AuthService {
     public void register(RegisterDto dto) {
 
         if (userRepository.existsByEmail(dto.getEmail())) {
-            throw new EmailAlreadyUsedException(dto.getEmail());
+            throw new EmailAlreadyUsedException();
         }
 
         if (userRepository.existsByUsername(dto.getUsername())) {
@@ -263,9 +263,11 @@ public class AuthService {
         user.setVerified(false);
         user.setRoles(Set.of(UserRoles.USER));
 
-        String token = generateVerificationToken();
+        String token = ResetTokenUtils.generate();
 
-        user.setVerificationToken(token);
+        user.setVerificationToken(
+            ResetTokenUtils.hash(token)
+        );
         user.setVerificationTokenExpiration(
             LocalDateTime.now().plusHours(24)
         );
@@ -278,23 +280,30 @@ public class AuthService {
     @Transactional
     public void verifyAccount(String token) {
 
-        Users user = userRepository.findByVerificationToken(token)
-            .orElseThrow(() -> new IllegalArgumentException(
-                "Ce lien de confirmation est invalide."
-            ));
-
-        if (user.isVerified()) {
-            throw new IllegalStateException(
-                "Ce compte est déjà activé."
-            );
+        if (
+            token == null
+            || token.isBlank()
+            || token.length() > 255
+        ) {
+            throw invalidVerificationToken();
         }
 
-        if (user.getVerificationTokenExpiration() == null ||
-            user.getVerificationTokenExpiration().isBefore(LocalDateTime.now())) {
+        String hashedToken =
+            ResetTokenUtils.hash(token);
 
-            throw new IllegalStateException(
-                "Ce lien de confirmation a expiré."
-            );
+        Users user = userRepository
+            .findByVerificationTokenForUpdate(hashedToken)
+            .orElseThrow(this::invalidVerificationToken);
+
+        LocalDateTime expiration =
+            user.getVerificationTokenExpiration();
+
+        if (
+            user.isVerified()
+            || expiration == null
+            || !expiration.isAfter(LocalDateTime.now())
+        ) {
+            throw invalidVerificationToken();
         }
 
         user.setVerified(true);
@@ -375,6 +384,14 @@ public class AuthService {
 
         authSessionService.revokeByRefreshToken(
             refreshToken
+        );
+    }
+
+    private ResponseStatusException invalidVerificationToken() {
+
+        return new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Lien de confirmation invalide ou expiré."
         );
     }
 

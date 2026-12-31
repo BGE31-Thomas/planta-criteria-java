@@ -2,6 +2,7 @@ package com.java.planta_criteria.image;
 
 import com.java.planta_criteria.critere.Critere;
 import com.java.planta_criteria.observation_critere.ObservationCritere;
+import com.java.planta_criteria.user.Users;
 
 import jakarta.persistence.*;
 
@@ -29,6 +30,16 @@ public class Image {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "observation_critere_id")
     private ObservationCritere observationCritere;
+
+    @ManyToOne(
+        fetch = FetchType.LAZY,
+        optional = false
+    )
+    @JoinColumn(
+        name = "uploaded_by_id",
+        nullable = false
+    )
+    private Users uploadedBy;
 
     public Image(){
 
@@ -87,5 +98,15 @@ public class Image {
         ObservationCritere observationCritere
     ) {
         this.observationCritere = observationCritere;
+    }
+
+    public Users getUploadedBy() {
+        return uploadedBy;
+    }
+
+    public void setUploadedBy(
+        Users user
+    ) {
+        this.uploadedBy = user;
     }
 }

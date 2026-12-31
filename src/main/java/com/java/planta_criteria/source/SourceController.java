@@ -1,6 +1,9 @@
 package com.java.planta_criteria.source;
 
 import com.java.planta_criteria.source.dto.SourceDto;
+
+import jakarta.validation.Valid;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,7 +37,7 @@ public class SourceController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public SourceDto create(
-        @RequestBody SourceDto dto
+        @Valid @RequestBody SourceDto dto
     ) {
         return sourceService.create(dto);
     }
@@ -44,7 +47,7 @@ public class SourceController {
     public SourceDto update(
         @PathVariable Integer id,
         @PathVariable String slug,
-        @RequestBody SourceDto dto
+        @Valid @RequestBody SourceDto dto
     ) {
         return sourceService.update(id, dto, slug);
     }

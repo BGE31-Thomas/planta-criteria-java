@@ -12,8 +12,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.java.planta_criteria.image.dto.ImageDto;
 
-import org.springframework.transaction.annotation.Transactional;
-
 import java.io.IOException;
 import java.util.List;
 
@@ -41,16 +39,17 @@ public class ImageController {
         value = "/critere/{critereId}",
         consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    @PreAuthorize("hasRole('ADMIN')")
-    @Transactional(rollbackFor = IOException.class)
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<ImageDto> uploadPourCritere(
-            @PathVariable Integer critereId,
-            @RequestParam("file") MultipartFile file
+        @PathVariable Integer critereId,
+        @RequestParam("file") MultipartFile file,
+        Authentication authentication
     ) throws IOException {
 
         Image image = imageService.uploadPourCritere(
             file,
-            critereId
+            critereId,
+            authentication
         );
 
         return ResponseEntity

@@ -48,17 +48,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final RequestMatcher FORGOT =
         PATHS.matcher(
             HttpMethod.POST,
-            "/api/auth/password/forgot"
+            "/api/auth/forgot-password"
         );
 
     private static final RequestMatcher RESET =
         PATHS.matcher(
             HttpMethod.POST,
-            "/api/auth/password/reset"
+            "/api/auth/reset-password"
         );
 
     private static final RequestMatcher VERIFY =
-        PATHS.matcher("/api/auth/verify");
+        PATHS.matcher(
+            HttpMethod.GET,
+            "/api/auth/verify"
+        );
 
     private static final RequestMatcher SEARCH =
         PATHS.matcher(

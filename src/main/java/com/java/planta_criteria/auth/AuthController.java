@@ -86,13 +86,18 @@ public class AuthController {
 
     @GetMapping("/verify")
     public ResponseEntity<Map<String, String>> verify(
-        @RequestParam String token
+        @RequestParam(name = "token", required = false)
+        String token
     ) {
+
         authService.verifyAccount(token);
 
-        return ResponseEntity.ok(
-            Map.of("message", "Votre compte a été activé avec succès.")
-        );
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .body(Map.of(
+                "message",
+                "Votre compte a été activé avec succès."
+            ));
     }
 
     @PostMapping("/forgot-password")

@@ -1,12 +1,27 @@
 package com.java.planta_criteria.source.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 public class SourceDto {
 
     private Integer id;
+    @NotBlank
+    @Size(max = 255)
     private String titre;
-    private String auteur;
-    private Integer annee;
 
+    @NotBlank
+    @Size(max = 255)
+    private String auteur;
+
+    @NotNull
+    @Min(1)
+    @Max(9999)
+    private Integer annee;
+    
     public SourceDto() {
     }
 
