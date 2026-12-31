@@ -29,11 +29,7 @@ public class ObservationCritere {
     @JoinColumn(name = "statut_id", nullable = false)
     private Statut statut;
 
-    @OneToMany(
-        mappedBy = "observationCritere",
-        cascade = {CascadeType.PERSIST, CascadeType.REMOVE},
-        orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "observationCritere")
     private List<Image> images = new ArrayList<>();
 
     public Integer getId() {

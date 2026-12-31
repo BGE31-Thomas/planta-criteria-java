@@ -40,11 +40,7 @@ public class Critere {
     @JoinColumn(name = "user_id")
     private Users user;
 
-    @OneToMany(
-        mappedBy = "critere",
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "critere")
     private List<Image> images = new ArrayList<>();
 
     public Integer getId() {

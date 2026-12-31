@@ -37,10 +37,9 @@ public class Serie {
     )
     private Users user;
 
-    @OneToMany(
+   @OneToMany(
         mappedBy = "serie",
-        cascade = CascadeType.PERSIST,
-        orphanRemoval = true
+        cascade = CascadeType.PERSIST
     )
     private List<Observation> observations = new ArrayList<>();
 

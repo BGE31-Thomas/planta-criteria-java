@@ -6,6 +6,7 @@ import com.java.planta_criteria.image.ImageService;
 import com.java.planta_criteria.image.ImageStorageService;
 import com.java.planta_criteria.observation.Observation;
 import com.java.planta_criteria.observation.ObservationRepository;
+import com.java.planta_criteria.observation.ObservationService;
 import com.java.planta_criteria.observation_critere.ObservationCritere;
 import com.java.planta_criteria.observation_critere.ObservationCritereNotFoundException;
 import com.java.planta_criteria.observation_critere.ObservationCritereRepository;
@@ -13,14 +14,17 @@ import com.java.planta_criteria.observation_critere.ObservationCritereService;
 import com.java.planta_criteria.observation_critere.dto.ObservationCritereCreateDto;
 import com.java.planta_criteria.serie.Serie;
 import com.java.planta_criteria.serie.SerieRepository;
+import com.java.planta_criteria.serie.SerieService;
 import com.java.planta_criteria.source.Source;
 import com.java.planta_criteria.statut.Statut;
 import com.java.planta_criteria.taxref.Taxref;
 import com.java.planta_criteria.user.Users;
+import com.java.planta_criteria.utils.DatabaseConstraintUtils;
 import com.java.planta_criteria.utils.SlugUtils;
 import com.java.planta_criteria.user.UserRepository;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.AfterEach;
@@ -70,6 +74,12 @@ class OwnershipIntegrationTest {
 
     private static final String TEST_JWT_SECRET =
         generateJwtSecret();
+
+    @Autowired
+    private SerieService serieService;
+
+    @Autowired
+    private ObservationService observationService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -848,6 +858,167 @@ class OwnershipIntegrationTest {
                 """,
                 serieA.getId()
             )
+        );
+    }
+
+    @Test
+    void ajoutObservationEnDoubleDoitRetourner409() {
+
+        authenticate(utilisateurA);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> serieService.addObservation(
+                    serieA.getId(),
+                    plante.getCdNom(),
+                    utilisateurA.getEmail()
+                )
+            );
+
+        assertEquals(
+            HttpStatus.CONFLICT,
+            exception.getStatusCode()
+        );
+
+        assertEquals(
+            "Cette plante est déjà présente dans cette collection.",
+            exception.getReason()
+        );
+    }
+
+    @Test
+    void violationUniciteObservationDoitRetourner409() {
+
+        authenticate(utilisateurA);
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> observationService.createWithCriteresSerie(
+                    serieA.getId(),
+                    plante.getCdNom(),
+                    utilisateurA.getEmail()
+                )
+            );
+
+        assertEquals(
+            HttpStatus.CONFLICT,
+            exception.getStatusCode()
+        );
+    }
+
+    @Test
+    void ajoutCritereObservationEnDoubleDoitRetourner409() {
+
+        authenticate(utilisateurA);
+
+        ObservationCritereCreateDto dto =
+            new ObservationCritereCreateDto(
+                observationA.getId(),
+                critere.getId(),
+                statutInitial.getId(),
+                SlugUtils.toSlug(critere.getDescription())
+            );
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> observationCritereService.create(
+                    dto,
+                    utilisateurA.getEmail()
+                )
+            );
+
+        assertEquals(
+            HttpStatus.CONFLICT,
+            exception.getStatusCode()
+        );
+
+        assertEquals(
+            "Ce critère est déjà présent dans cette observation.",
+            exception.getReason()
+        );
+    }
+
+    private void assertSuppressionInterdite(
+        Class<?> entityClass,
+        Integer id,
+        String constraint
+    ) {
+
+        PersistenceException exception =
+            assertThrows(
+                PersistenceException.class,
+                () -> {
+
+                    Object entity = entityManager.find(
+                        entityClass,
+                        id
+                    );
+
+                    assertNotNull(entity);
+
+                    entityManager.remove(entity);
+                    entityManager.flush();
+                }
+            );
+
+        assertTrue(
+            DatabaseConstraintUtils.matches(
+                exception,
+                constraint
+            )
+        );
+    }
+
+    @Test
+    void suppressionStatutUtiliseDoitEtreInterdite() {
+
+        assertSuppressionInterdite(
+            Statut.class,
+            statutInitial.getId(),
+            "fk_ddb89a87f6203804"
+        );
+    }
+
+    @Test
+    void suppressionCritereObservationAvecImageDoitEtreInterdite() {
+
+        assertSuppressionInterdite(
+            ObservationCritere.class,
+            observationCritereA.getId(),
+            "fk_c53d045fcc2f91c6"
+        );
+    }
+
+    @Test
+    void suppressionObservationAvecCriteresDoitEtreInterdite() {
+
+        assertSuppressionInterdite(
+            Observation.class,
+            observationA.getId(),
+            "fk_ddb89a871409dd88"
+        );
+    }
+
+    @Test
+    void suppressionSerieAvecObservationsDoitEtreInterdite() {
+
+        assertSuppressionInterdite(
+            Serie.class,
+            serieA.getId(),
+            "fk_c576dbe0d94388bd"
+        );
+    }
+
+    @Test
+    void suppressionUtilisateurAvecCollectionDoitEtreInterdite() {
+
+        assertSuppressionInterdite(
+            Users.class,
+            utilisateurB.getId(),
+            "fk_serie_user"
         );
     }
 }
