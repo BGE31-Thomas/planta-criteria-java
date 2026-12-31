@@ -14,7 +14,9 @@ import com.java.planta_criteria.observation_critere.dto.ObservationCritereDto;
 import com.java.planta_criteria.statut.Statut;
 import com.java.planta_criteria.statut.StatutNotFoundException;
 import com.java.planta_criteria.statut.StatutRepository;
+import com.java.planta_criteria.utils.DatabaseConstraintUtils;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,6 +85,18 @@ public class ObservationCritereService {
             );
         }
 
+        if (observationCritereRepository
+            .existsByObservationIdAndCritereId(
+                dto.observation_id(),
+                dto.critere_id()
+            )) {
+
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Ce critère est déjà présent dans cette observation."
+            );
+        }
+
         Statut statut = statutRepository
             .findById(dto.statut_id())
             .orElseThrow(() ->
@@ -99,11 +113,35 @@ public class ObservationCritereService {
         observationCritere.setStatut(statut);
 
         ObservationCritere saved =
-            observationCritereRepository.save(
-                observationCritere
-            );
+            saveObservationCritere(observationCritere);
 
         return mapper.toSearchDto(saved);
+    }
+
+    private ObservationCritere saveObservationCritere(
+        ObservationCritere observationCritere
+    ) {
+
+        try {
+
+            return observationCritereRepository
+                .saveAndFlush(observationCritere);
+
+        } catch (DataIntegrityViolationException exception) {
+
+            if (DatabaseConstraintUtils.matches(
+                exception,
+                "uq_observation_critere"
+            )) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Ce critère est déjà présent dans cette observation."
+                );
+            }
+
+            throw exception;
+        }
     }
 
     @Transactional
