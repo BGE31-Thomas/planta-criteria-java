@@ -100,4 +100,38 @@ class CritereServiceTest {
             critere.getPlante().getCdNom()
         );
     }
+
+    @Test
+    void slugIncorrectDoitEmpecherConsultationDesCriteres() {
+
+        Taxref plante = mock(Taxref.class);
+
+        when(plante.getNomCompletHtml())
+            .thenReturn("Plantago major L.");
+
+        when(taxrefRepository.findById(1))
+            .thenReturn(Optional.of(plante));
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> critereService.findByPlante(
+                    1,
+                    "slug-incorrect"
+                )
+            );
+
+        assertEquals(
+            HttpStatus.BAD_REQUEST,
+            exception.getStatusCode()
+        );
+
+        assertEquals(
+            "Le slug fourni est incorrect.",
+            exception.getReason()
+        );
+
+        verifyNoInteractions(critereRepository);
+        verifyNoInteractions(critereMapper);
+    }
 }

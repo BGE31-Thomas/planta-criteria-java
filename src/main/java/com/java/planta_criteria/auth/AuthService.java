@@ -247,7 +247,7 @@ public class AuthService {
     public void register(RegisterDto dto) {
 
         if (userRepository.existsByEmail(dto.getEmail())) {
-            throw new EmailAlreadyUsedException(dto.getEmail());
+            throw new EmailAlreadyUsedException();
         }
 
         if (userRepository.existsByUsername(dto.getUsername())) {

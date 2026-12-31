@@ -48,7 +48,10 @@ public class SourceService {
         );
 
         if(SlugUtils.toSlug(source.getTitre()).equals(slug) == false) {
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas au titre de la source");
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le slug fourni ne correspond pas au titre de la source."
+            );
         }
 
         return sourceMapper.toSearchDto(source);

@@ -216,4 +216,36 @@ class SourceServiceTest {
 
         verifyNoInteractions(sourceMapper);
     }
+
+    @Test
+    void slugDeSourceIncorrectDoitRetourner400() {
+
+        Source source = new Source();
+
+        source.setTitre("Flore botanique");
+
+        when(sourceRepository.findById(1))
+            .thenReturn(Optional.of(source));
+
+        ResponseStatusException exception =
+            assertThrows(
+                ResponseStatusException.class,
+                () -> sourceService.findById(
+                    1,
+                    "slug-incorrect"
+                )
+            );
+
+        assertEquals(
+            HttpStatus.BAD_REQUEST,
+            exception.getStatusCode()
+        );
+
+        assertEquals(
+            "Le slug fourni ne correspond pas au titre de la source.",
+            exception.getReason()
+        );
+
+        verifyNoInteractions(sourceMapper);
+    }
 }

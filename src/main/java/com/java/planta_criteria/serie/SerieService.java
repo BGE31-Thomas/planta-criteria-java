@@ -61,7 +61,8 @@ public class SerieService {
             );
 
         if (!SlugUtils.toSlug(serie.getIntitule()).equals(slug)) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
                 "Le slug fourni est incorrect."
             );
         }

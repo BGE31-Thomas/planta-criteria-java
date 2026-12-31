@@ -61,7 +61,10 @@ public class CritereService {
 
         if(SlugUtils.toSlug(plante.getNomCompletHtml()).equals(slug) == false) {
     
-            throw new IllegalArgumentException("Le slug fourni ne correspond pas au nom complet de la plante");
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Le slug fourni est incorrect."
+            );
         }
 
         return critereRepository
