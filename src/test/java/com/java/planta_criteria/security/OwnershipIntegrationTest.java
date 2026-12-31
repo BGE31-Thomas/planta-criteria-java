@@ -22,12 +22,14 @@ import com.java.planta_criteria.user.UserRepository;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -68,6 +70,9 @@ class OwnershipIntegrationTest {
 
     private static final String TEST_JWT_SECRET =
         generateJwtSecret();
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserRepository userRepository;
@@ -731,5 +736,118 @@ class OwnershipIntegrationTest {
         );
 
         verifyNoInteractions(imageStorageService);
+    }
+
+    @Test
+    void baseDoitRefuserObservationEnDouble() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                INSERT INTO observation (
+                    serie_id,
+                    plante_id
+                )
+                VALUES (?, ?)
+                """,
+                serieA.getId(),
+                plante.getCdNom()
+            )
+        );
+    }
+
+    @Test
+    void baseDoitRefuserCritereObservationEnDouble() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                INSERT INTO observation_critere (
+                    observation_id,
+                    critere_id,
+                    statut_id
+                )
+                VALUES (?, ?, ?)
+                """,
+                observationA.getId(),
+                critere.getId(),
+                statutInitial.getId()
+            )
+        );
+    }
+
+    @Test
+    void baseDoitRefuserCheminImageEnDouble() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                INSERT INTO image (
+                    chemin,
+                    critere_id,
+                    uploaded_by_id
+                )
+                VALUES (?, ?, ?)
+                """,
+                imageBotanique.getChemin(),
+                critere.getId(),
+                administrateur.getId()
+            )
+        );
+    }
+
+    @Test
+    void baseDoitRefuserImageSansAssociation() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                INSERT INTO image (
+                    chemin,
+                    uploaded_by_id
+                )
+                VALUES (?, ?)
+                """,
+                UUID.randomUUID() + ".jpg",
+                utilisateurA.getId()
+            )
+        );
+    }
+
+    @Test
+    void baseDoitRefuserImageAvecDeuxAssociations() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                INSERT INTO image (
+                    chemin,
+                    critere_id,
+                    observation_critere_id,
+                    uploaded_by_id
+                )
+                VALUES (?, ?, ?, ?)
+                """,
+                UUID.randomUUID() + ".jpg",
+                critere.getId(),
+                observationCritereA.getId(),
+                utilisateurA.getId()
+            )
+        );
+    }
+
+    @Test
+    void baseDoitRefuserSerieSansProprietaire() {
+
+        assertThrows(
+            DataIntegrityViolationException.class,
+            () -> jdbcTemplate.update("""
+                UPDATE serie
+                SET user_id = NULL
+                WHERE id = ?
+                """,
+                serieA.getId()
+            )
+        );
     }
 }
